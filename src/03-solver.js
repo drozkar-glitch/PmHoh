@@ -1,10 +1,16 @@
 // STAVITEL_JS_APP: PmHoh
 // STAVITEL_JS_OUT: pm-hoh.js
 
+const HOH_FIRST_TURN_WIN_TABLE = {
+  '3_3': 100.0, '3_4': 95.3, '3_5': 85.6, '3_6': 63.4, '3_7': 42.9, '3_8': 28.7,
+  '4_3': 100.0, '4_4': 98.0, '4_5': 88.3, '4_6': 65.5, '4_7': 39.9, '4_8': 24.4,
+  '5_3': 100.0, '5_4': 94.2, '5_5': 81.7, '5_6': 57.7, '5_7': 33.6, '5_8': 19.8,
+  '6_4': 89.5, '6_5': 74.2, '6_6': 51.0, '6_7': 28.4, '6_8': 15.6
+};
+
 HOH.evalTurnCode = function (secret, guess, prevLockedMask, n) {
   let solvedMask = prevLockedMask;
   const res = new Array(n);
-
   for (let i = 0; i < n; i++) {
     if ((solvedMask & (1 << i)) !== 0 || guess[i] === secret[i]) {
       res[i] = 0;
@@ -13,20 +19,15 @@ HOH.evalTurnCode = function (secret, guess, prevLockedMask, n) {
       res[i] = -1;
     }
   }
-
-  let unsolvedWantedMask = 0;
+  let unsolvedWanted = 0;
   for (let i = 0; i < n; i++) {
     if ((solvedMask & (1 << i)) === 0) {
-      unsolvedWantedMask |= (1 << secret[i]);
+      unsolvedWanted |= (1 << secret[i]);
     }
   }
-
   let code = 0;
   for (let i = 0; i < n; i++) {
-    let r = res[i];
-    if (r === -1) {
-      r = (unsolvedWantedMask & (1 << guess[i])) !== 0 ? 1 : 2;
-    }
+    const r = res[i] === -1 ? ((unsolvedWanted & (1 << guess[i])) !== 0 ? 1 : 2) : 0;
     code = code * 3 + r;
   }
   return code;
@@ -68,60 +69,63 @@ HOH.isMoveWithinCaps = function (move, lockedGift, caps, n) {
 HOH.countSavedInMove = function (move, lockedGift, savedFlags, n) {
   let cnt = 0;
   for (let i = 0; i < n; i++) {
-    if (lockedGift[i] >= 0) continue;
-    if (savedFlags[move[i]]) cnt++;
+    if (lockedGift[i] < 0 && savedFlags[move[i]]) cnt++;
   }
   return cnt;
 };
 
 HOH.buildFirstTurnMove = function (gifts, n, caps, savedFlags) {
-  const k = gifts.length;
-  const order = gifts
-    .map((g, idx) => ({ idx, saved: savedFlags[idx], cap: caps[idx], prio: g.priority }))
-    .sort((a, b) => {
-      if (a.saved !== b.saved) return a.saved ? 1 : -1;
-      return a.prio - b.prio;
-    });
-
-  const used = new Array(k).fill(0);
+  const ordered = HOH.getOrderedGiftIndices(gifts);
+  const used = new Array(gifts.length).fill(0);
   const move = new Array(n).fill(0);
   let filled = 0;
 
-  // 1. průchod: otestovat co nejvíce RŮZNÝCH nešetřených surovin
-  for (let i = 0; i < order.length && filled < n; i++) {
-    const gIdx = order[i].idx;
-    if (!order[i].saved && caps[gIdx] > used[gIdx]) {
-      move[filled++] = gIdx;
-      used[gIdx]++;
+  // 1. průchod: otestovat co nejvíce různých nešetřených surovin dle pořadí
+  for (let i = 0; i < ordered.length && filled < n; i++) {
+    const g = ordered[i];
+    if (!savedFlags[g] && caps[g] > used[g]) {
+      move[filled++] = g;
+      used[g]++;
     }
   }
-  // 2. průchod: pokud je nešetřených méně než pirátů, zopakovat běžné nešetřené suroviny
+  // 2. průchod: zopakovat běžné nešetřené suroviny, pokud jich je méně než postav
   let guard = 0;
-  while (filled < n && guard < 30) {
+  while (filled < n && guard < 25) {
     guard++;
     let added = false;
-    for (let i = 0; i < order.length && filled < n; i++) {
-      const gIdx = order[i].idx;
-      if (!order[i].saved && caps[gIdx] > used[gIdx]) {
-        move[filled++] = gIdx;
-        used[gIdx]++;
+    for (let i = 0; i < ordered.length && filled < n; i++) {
+      const g = ordered[i];
+      if (!savedFlags[g] && caps[g] > used[g]) {
+        move[filled++] = g;
+        used[g]++;
         added = true;
       }
     }
     if (!added) break;
   }
-  // 3. průchod: teprve když jinak sloty zaplnit nelze, použít šetřené s dostupným limitem
-  for (let i = 0; i < order.length && filled < n; i++) {
-    const gIdx = order[i].idx;
-    while (filled < n && caps[gIdx] > used[gIdx]) {
-      move[filled++] = gIdx;
-      used[gIdx]++;
+  // 3. průchod: teprve v nouzi doplnit šetřené suroviny v rámci limitu skladu
+  for (let i = 0; i < ordered.length && filled < n; i++) {
+    const g = ordered[i];
+    while (filled < n && caps[g] > used[g]) {
+      move[filled++] = g;
+      used[g]++;
     }
   }
   while (filled < n) {
-    move[filled++] = 0;
+    move[filled++] = ordered[0] || 0;
   }
   return move;
+};
+
+HOH.estimateFirstTurnProb = function (n, k, firstMove) {
+  const exact = HOH_FIRST_TURN_WIN_TABLE[n + '_' + k];
+  const baseProb = exact !== undefined
+    ? exact
+    : Math.max(5, Math.min(100, Math.round(1000 * Math.pow(n / Math.max(n, k), 2.4)) / 10));
+  const maxDistinct = Math.min(n, k);
+  const actualDistinct = new Set(firstMove).size;
+  if (actualDistinct >= maxDistinct) return baseProb;
+  return Math.max(3, Math.round(baseProb * (0.55 + 0.45 * (actualDistinct / maxDistinct)) * 10) / 10);
 };
 
 HOH.solveNegotiation = function () {
@@ -129,15 +133,11 @@ HOH.solveNegotiation = function () {
   const turns = HOH.state.turns;
   const n = HOH.state.pirateCount;
   const k = gifts.length;
-
-  if (!k || n < 2) {
-    return null;
-  }
+  if (!k || n < 2) return null;
 
   const totalSpace = Math.pow(k, n);
   const savedFlags = gifts.map((g) => HOH.isGiftSaved(g));
   const caps = gifts.map((g) => HOH.getEffectiveCap(g, n));
-
   const lockedGift = new Array(n).fill(-1);
   const deadGifts = new Set();
   const yellowGifts = new Set();
@@ -162,8 +162,7 @@ HOH.solveNegotiation = function () {
     }
   }
 
-  const allSolved = lockedGift.every((g) => g >= 0);
-  if (allSolved && turns.length > 0) {
+  if (lockedGift.every((g) => g >= 0) && turns.length > 0) {
     return {
       status: 'won',
       move: lockedGift.slice(),
@@ -178,15 +177,12 @@ HOH.solveNegotiation = function () {
     };
   }
 
-  // Před 1. tahem: okamžitý analytický výpočet bez prodlevy
   if (turns.length === 0) {
     const firstMove = HOH.buildFirstTurnMove(gifts, n, caps, savedFlags);
-    const testedDistinct = new Set(firstMove).size;
     return {
       status: 'ready_first',
       move: firstMove,
-      winProb: null,
-      testedDistinct,
+      winProb: HOH.estimateFirstTurnProb(n, k, firstMove),
       remainingCount: totalSpace,
       totalSpace,
       lockedGift,
@@ -197,7 +193,6 @@ HOH.solveNegotiation = function () {
     };
   }
 
-  // Sestavení ořezaných domén pro jednotlivé piráty
   const domains = new Array(n);
   let domainProduct = 1;
   for (let i = 0; i < n; i++) {
@@ -206,9 +201,7 @@ HOH.solveNegotiation = function () {
     } else {
       const dom = [];
       for (let g = 0; g < k; g++) {
-        if (!deadGifts.has(g) && !forbiddenAt[i].has(g)) {
-          dom.push(g);
-        }
+        if (!deadGifts.has(g) && !forbiddenAt[i].has(g)) dom.push(g);
       }
       domains[i] = dom;
     }
@@ -232,11 +225,9 @@ HOH.solveNegotiation = function () {
 
   const possibleSecrets = [];
   const cur = new Array(n);
-  function enumSecrets(idx) {
+  const enumSecrets = (idx) => {
     if (idx === n) {
-      if (HOH.matchesAllTurns(cur, turns, n)) {
-        possibleSecrets.push(cur.slice());
-      }
+      if (HOH.matchesAllTurns(cur, turns, n)) possibleSecrets.push(cur.slice());
       return;
     }
     const dom = domains[idx];
@@ -244,7 +235,7 @@ HOH.solveNegotiation = function () {
       cur[idx] = dom[d];
       enumSecrets(idx + 1);
     }
-  }
+  };
   enumSecrets(0);
 
   if (possibleSecrets.length === 0) {
@@ -262,12 +253,10 @@ HOH.solveNegotiation = function () {
     };
   }
 
-  // Zjištění 100% jistých pozic napříč všemi zbývajícími kombinacemi
   const certainAt = new Array(n).fill(true);
   for (let i = 0; i < n; i++) {
-    const firstVal = possibleSecrets[0][i];
     for (let s = 1; s < possibleSecrets.length; s++) {
-      if (possibleSecrets[s][i] !== firstVal) {
+      if (possibleSecrets[s][i] !== possibleSecrets[0][i]) {
         certainAt[i] = false;
         break;
       }
@@ -276,45 +265,32 @@ HOH.solveNegotiation = function () {
 
   const remTurns = HOH.state.remainingTurns;
   const effTurns = remTurns > 0 ? remTurns : 1;
-  const secretKeySet = new Set(possibleSecrets.map((s) => s.join(',')));
+  const secretKeys = new Set(possibleSecrets.map((s) => s.join(',')));
+  const candidates = [];
+  const seen = new Set();
 
-  // Kandidátní tahy: všechny zbývající tajné kombinace + případné rozřazovací tahy
-  const candidateMoves = [];
-  const seenMoves = new Set();
-
-  function addCandidate(m) {
+  const addCand = (m) => {
     const key = m.join(',');
-    if (!seenMoves.has(key)) {
-      seenMoves.add(key);
-      candidateMoves.push(m);
+    if (!seen.has(key)) {
+      seen.add(key);
+      candidates.push(m);
     }
-  }
-
-  for (let s = 0; s < possibleSecrets.length; s++) {
-    addCandidate(possibleSecrets[s]);
-  }
+  };
+  possibleSecrets.forEach(addCand);
 
   if (effTurns >= 2 && possibleSecrets.length > 1) {
-    const activeGifts = [];
-    for (let g = 0; g < k; g++) {
-      if (!deadGifts.has(g)) activeGifts.push(g);
-    }
-    const openCount = lockedGift.filter((g) => g < 0).length;
-    const probeSpace = Math.pow(activeGifts.length, openCount);
-
-    if (probeSpace <= 2400 && activeGifts.length > 0) {
+    const active = HOH.getOrderedGiftIndices(gifts).filter((g) => !deadGifts.has(g));
+    const openCnt = lockedGift.filter((g) => g < 0).length;
+    if (active.length > 0 && Math.pow(active.length, openCnt) <= 2200) {
       const pCur = new Array(n);
       const genProbes = (idx) => {
-        if (idx === n) {
-          addCandidate(pCur.slice());
-          return;
-        }
+        if (idx === n) { addCand(pCur.slice()); return; }
         if (lockedGift[idx] >= 0) {
           pCur[idx] = lockedGift[idx];
           genProbes(idx + 1);
         } else {
-          for (let a = 0; a < activeGifts.length; a++) {
-            pCur[idx] = activeGifts[a];
+          for (let a = 0; a < active.length; a++) {
+            pCur[idx] = active[a];
             genProbes(idx + 1);
           }
         }
@@ -323,84 +299,61 @@ HOH.solveNegotiation = function () {
     }
   }
 
-  let playableMoves = candidateMoves.filter((m) => HOH.isMoveWithinCaps(m, lockedGift, caps, n));
+  let playable = candidates.filter((m) => HOH.isMoveWithinCaps(m, lockedGift, caps, n));
   let stockWarning = false;
-  if (playableMoves.length === 0) {
+  if (playable.length === 0) {
     stockWarning = true;
-    playableMoves = candidateMoves;
+    playable = candidates;
   }
-
-  // Při posledním tahu preferuj tahy, které mohou vyhrát hned (jsou v possibleSecrets)
   if (effTurns === 1) {
-    const directWins = playableMoves.filter((m) => secretKeySet.has(m.join(',')));
-    if (directWins.length > 0) {
-      playableMoves = directWins;
-    } else {
-      stockWarning = true;
-    }
+    const direct = playable.filter((m) => secretKeys.has(m.join(',')));
+    if (direct.length > 0) playable = direct;
+    else stockWarning = true;
   }
 
-  let allGreenCode = 0; // 0 na všech pozicích = 0
-  let bestMove = playableMoves[0];
+  let bestMove = playable[0];
   let bestScore = null;
 
-  for (let mIdx = 0; mIdx < playableMoves.length; mIdx++) {
-    const m = playableMoves[mIdx];
+  for (let mIdx = 0; mIdx < playable.length; mIdx++) {
+    const m = playable[mIdx];
     const buckets = new Map();
     for (let s = 0; s < possibleSecrets.length; s++) {
       const code = HOH.evalTurnCode(possibleSecrets[s], m, lockedMask, n);
       let arr = buckets.get(code);
-      if (!arr) {
-        arr = [];
-        buckets.set(code, arr);
-      }
+      if (!arr) { arr = []; buckets.set(code, arr); }
       arr.push(possibleSecrets[s]);
     }
-
-    let winningSecrets = 0;
-    let maxBucket = 0;
-
+    let wins = 0;
+    let maxB = 0;
     buckets.forEach((arr, code) => {
-      if (arr.length > maxBucket) maxBucket = arr.length;
+      if (arr.length > maxB) maxB = arr.length;
       if (effTurns === 1) {
-        if (code === allGreenCode) winningSecrets += 1;
+        if (code === 0) wins += 1;
       } else if (effTurns === 2) {
-        if (code === allGreenCode) {
-          winningSecrets += 1;
-        } else {
-          const hasPlayableInBucket = stockWarning || arr.some((sec) => HOH.isMoveWithinCaps(sec, lockedGift, caps, n));
-          if (hasPlayableInBucket) winningSecrets += 1;
+        if (code === 0 || stockWarning || arr.some((sec) => HOH.isMoveWithinCaps(sec, lockedGift, caps, n))) {
+          wins += 1;
         }
       } else {
-        // 3 a více zbývajících tahů: odhad přes větvení skupin
-        winningSecrets += Math.min(arr.length, Math.max(1, Math.ceil(arr.length * 0.75)));
+        wins += Math.min(arr.length, Math.max(1, Math.ceil(arr.length * 0.75)));
       }
     });
-
-    const savedUsed = HOH.countSavedInMove(m, lockedGift, savedFlags, n);
-    const isDirectCandidate = secretKeySet.has(m.join(',')) ? 1 : 0;
-    const distinctBuckets = buckets.size;
-
     const score = [
-      winningSecrets,
-      -savedUsed,
-      isDirectCandidate,
-      distinctBuckets,
-      -maxBucket
+      wins,
+      -HOH.countSavedInMove(m, lockedGift, savedFlags, n),
+      secretKeys.has(m.join(',')) ? 1 : 0,
+      buckets.size,
+      -maxB
     ];
-
     if (!bestScore || hohCompareTuple(score, bestScore) > 0) {
       bestScore = score;
       bestMove = m;
     }
   }
 
-  const winProb = Math.min(100, Math.round((bestScore[0] / possibleSecrets.length) * 1000) / 10);
-
   return {
     status: remTurns === 0 ? 'out_of_turns' : 'active',
     move: bestMove,
-    winProb,
+    winProb: Math.min(100, Math.round((bestScore[0] / possibleSecrets.length) * 1000) / 10),
     remainingCount: possibleSecrets.length,
     totalSpace,
     lockedGift,

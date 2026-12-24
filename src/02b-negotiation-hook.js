@@ -24,6 +24,40 @@ HOH.savePlayerCache = function () {
   } catch (_) {}
 };
 
+HOH.clearActiveNegotiation = function () {
+  if (HOH._winHideTimer) {
+    clearTimeout(HOH._winHideTimer);
+    HOH._winHideTimer = null;
+  }
+  HOH.state.gameId = '';
+  HOH.state.encounterInfo = '';
+  HOH.state.gifts = [];
+  HOH.state.turns = [];
+  HOH.state.solution = null;
+  HOH.state.manualOpen = false;
+  HOH.state.pirateCountLocked = false;
+  HOH.state.pirateCount = HOH.prefs.defaultPirates;
+  HOH.state.panelHidden = true;
+  if (typeof HOH.onUpdate === 'function') HOH.onUpdate();
+};
+
+HOH.scheduleAutoHideIfWon = function () {
+  if (HOH._winHideTimer) {
+    clearTimeout(HOH._winHideTimer);
+    HOH._winHideTimer = null;
+  }
+  const sol = HOH.state.solution;
+  if (sol && sol.status === 'won' && HOH.state.gifts.length > 0) {
+    const wonId = HOH.state.gameId;
+    HOH._winHideTimer = setTimeout(() => {
+      HOH._winHideTimer = null;
+      if (HOH.state.gameId === wonId && HOH.state.solution && HOH.state.solution.status === 'won') {
+        HOH.clearActiveNegotiation();
+      }
+    }, 2500);
+  }
+};
+
 HOH.parseGiftEntry = function (entryBytes, index) {
   const outer = HOH.pbParseFields(entryBytes);
   let defBytes = null;
@@ -175,10 +209,12 @@ HOH.parseNegotiationGame = function (bytes, reqPirateHint) {
     turns.push({ turnIndex: rawTurns[t].turnIndex, slots });
   }
 
-  if (HOH.state.gameId !== gameId) {
-    HOH.state.panelHidden = false;
-    HOH.prefs.minimized = false;
+  if (HOH._winHideTimer) {
+    clearTimeout(HOH._winHideTimer);
+    HOH._winHideTimer = null;
   }
+  if (HOH.state.gameId !== gameId) HOH.prefs.minimized = false;
+  HOH.state.panelHidden = false;
   HOH.state.mode = 'auto';
   HOH.state.gameId = gameId || ('auto_' + Date.now());
   HOH.state.encounterInfo = encounterInfo;
@@ -207,9 +243,10 @@ HOH.inspectOutgoingTurnReq = function (u8) {
 };
 
 HOH.processBinaryPacket = function (url, reqBytes, resBytes) {
-  if (!resBytes || resBytes.length < 16) return;
+  if (!resBytes || resBytes.length < 8) return;
   let updated = false;
   let metaChanged = false;
+  const isNegEndpoint = /\/negotiation-game\//i.test(url || '');
 
   HOH.pbFindAnyPayloads(resBytes, 'HeroTreasureHuntEventStateDTO').forEach((b) => {
     if (HOH.parseAthStateDto(b)) { updated = true; metaChanged = true; }
@@ -226,9 +263,24 @@ HOH.processBinaryPacket = function (url, reqBytes, resBytes) {
   if (neg.length > 0) {
     const hint = reqBytes ? HOH.inspectOutgoingTurnReq(reqBytes) : 0;
     neg.forEach((b) => { if (HOH.parseNegotiationGame(b, hint)) updated = true; });
+  } else if (isNegEndpoint && HOH.state.gifts.length > 0) {
+    HOH.clearActiveNegotiation();
+    return;
   }
-  if (updated) HOH.notify();
+
+  if (updated) {
+    HOH.notify();
+    if (neg.length > 0) HOH.scheduleAutoHideIfWon();
+  }
 };
+
+function hohCloneBodyBytes(b) {
+  try {
+    if (b instanceof ArrayBuffer) return new Uint8Array(b.slice(0));
+    if (ArrayBuffer.isView(b)) return new Uint8Array(b.buffer, b.byteOffset, b.byteLength).slice();
+  } catch (_) {}
+  return null;
+}
 
 HOH.hookNetworkInContext = function (win) {
   if (!win || win.__pmHohNetHooked) return;
@@ -240,14 +292,7 @@ HOH.hookNetworkInContext = function (win) {
     win.fetch = async function (...args) {
       const [input, init] = args;
       const url = typeof input === 'string' ? input : ((input && input.url) || '');
-      let reqBytes = null;
-      if (/negotiation-game/i.test(url)) {
-        try {
-          const b = init && init.body;
-          if (b instanceof ArrayBuffer) reqBytes = new Uint8Array(b.slice(0));
-          else if (ArrayBuffer.isView(b)) reqBytes = new Uint8Array(b.buffer, b.byteOffset, b.byteLength).slice();
-        } catch (_) {}
-      }
+      const reqBytes = /negotiation-game/i.test(url) && init ? hohCloneBodyBytes(init.body) : null;
       const res = await origFetch.apply(this, args);
       try {
         const ct = (res.headers && res.headers.get('content-type')) || '';
@@ -269,13 +314,7 @@ HOH.hookNetworkInContext = function (win) {
     };
     proto.send = function (body) {
       const url = this.__pmHohUrl || '';
-      let reqBytes = null;
-      if (/negotiation-game/i.test(url)) {
-        try {
-          if (body instanceof ArrayBuffer) reqBytes = new Uint8Array(body.slice(0));
-          else if (ArrayBuffer.isView(body)) reqBytes = new Uint8Array(body.buffer, body.byteOffset, body.byteLength).slice();
-        } catch (_) {}
-      }
+      const reqBytes = /negotiation-game/i.test(url) ? hohCloneBodyBytes(body) : null;
       this.addEventListener('loadend', () => {
         try {
           const ct = (this.getResponseHeader && this.getResponseHeader('content-type')) || '';

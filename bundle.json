@@ -1,0 +1,8 @@
+{
+  "project": "PmHoh",
+  "output": "pm-hoh.js",
+  "sourceDir": "src",
+  "wrapIife": true,
+  "guardFlag": "__PM_HOH_LOADED__",
+  "banner": "// ==UserScript==\n// @name         PM HoH Vyjednavani\n// @namespace    https://xn--mare-j6a.eu/\n// @version      1.0.0\n// @description  Automaticky pomocnik pro vyjednavani v Heroes of History\n// @author       Pavel Mares\n// @match        https://*.heroesgame.com/*\n// @run-at       document-start\n// @grant        none\n// ==/UserScript==\n/*\n * PM HoH: Pomocnik pro vyjednavani (Heroes of History)\n * © 2026 Created by Pavel Mareš\n */"
+}

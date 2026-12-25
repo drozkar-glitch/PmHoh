@@ -17,7 +17,24 @@
 	globalThis.__PM_HOH_LOADED__ = true;
 
 
-const HOH_STORAGE_KEY = 'pm_hoh_prefs_v2';
+// Zapnutí preserveDrawingBuffer na WebGL plátně Unity hned při document_start,
+// abychom mohli vyřezávat skutečné ikony surovin přímo z dolní lišty hry.
+(function hohPatchWebGLBuffer() {
+  try {
+    if (!window.HTMLCanvasElement || HTMLCanvasElement.prototype.__pmHohCtxPatched) return;
+    const origGetContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, attrs) {
+      if (typeof type === 'string' && type.indexOf('webgl') !== -1) {
+        attrs = Object.assign({}, attrs || {}, { preserveDrawingBuffer: true });
+      }
+      return origGetContext.call(this, type, attrs);
+    };
+    HTMLCanvasElement.prototype.__pmHohCtxPatched = true;
+  } catch (_) {}
+})();
+
+const HOH_STORAGE_KEY = 'pm_hoh_prefs_v3';
+const HOH_LEARNED_MAP_KEY = 'pm_hoh_learned_gifts_v1';
 
 const HOH_ERA_ORDER = [
   'age.StoneAge', 'age.BronzeAge', 'age.MinoanEra', 'age.ClassicGreece',
@@ -26,65 +43,32 @@ const HOH_ERA_ORDER = [
   'age.EarlyGothicEra', 'age.LateGothicEra'
 ];
 
-const HOH_RESOURCE_META = {
-  'resource.coins': ['Mince', 'coin', '#eab308', 0],
-  'resource.food': ['Jídlo', 'food', '#84cc16', 0],
-  'resource.research_points': ['Výzkumné body', 'flask', '#38bdf8', 1],
-  'resource.premium': ['Drahokamy', 'gem', '#a855f7', 1],
-  'resource.gems': ['Drahokamy', 'gem', '#a855f7', 1],
-  'resource.petroglyph': ['Petroglyf', 'vase', '#14b8a6', 1],
-  'resource.minoan_frescoes': ['Mínojské fresky', 'vase', '#14b8a6', 1],
-  'resource.greek_lyre': ['Řecká lyra', 'vase', '#14b8a6', 1],
-  'resource.etruscan_bronze_mirror': ['Bronzové zrcadlo', 'vase', '#14b8a6', 1],
-  'resource.roman_cameo_ring': ['Kamejový prsten', 'vase', '#14b8a6', 1],
-  'resource.byzantine_ewer': ['Byzantský džbán', 'vase', '#14b8a6', 1],
-  'resource.frankish_fibula': ['Franská spona', 'vase', '#14b8a6', 1],
-  'resource.medieval_tapestry': ['Tapiserie', 'vase', '#14b8a6', 1],
-  'resource.iberian_torc_necklace': ['Iberský náhrdelník', 'vase', '#14b8a6', 1],
-  'resource.arabesque_wood_carving': ['Dřevořezba', 'vase', '#14b8a6', 1],
-  'resource.cloisonne_enamel': ['Smaltovaná váza', 'vase', '#14b8a6', 1],
-  'resource.pepper': ['Pepř', 'good', '#f97316', 0],
-  'resource.linen_shirt': ['Lněná košile', 'good', '#e2e8f0', 0],
-  'resource.iron_pendant': ['Železný přívěsek', 'locket', '#94a3b8', 0],
-  'resource.bronze_bracelet': ['Bronzový náramek', 'locket', '#d97706', 0],
-  'resource.wool': ['Vlna', 'good', '#f8fafc', 0],
-  'resource.alabaster_idol': ['Alabastrová soška', 'goblet', '#cbd5e1', 0],
-  'resource.gold_laurel': ['Zlatý vavřín', 'locket', '#facc15', 0],
-  'resource.stone_tablet': ['Kamenná deska', 'glass', '#94a3b8', 0],
-  'resource.silver_ring': ['Stříbrný prsten', 'locket', '#e2e8f0', 0],
-  'resource.tunic': ['Tunika', 'good', '#fb923c', 0],
-  'resource.column': ['Sloup', 'goblet', '#cbd5e1', 0],
-  'resource.cartwheel': ['Kolo vozu', 'good', '#b45309', 0],
-  'resource.toga': ['Tóga', 'good', '#f87171', 0],
-  'resource.marble_bust': ['Mramorová busta', 'goblet', '#e2e8f0', 0],
-  'resource.cape': ['Plášť', 'good', '#ef4444', 0],
-  'resource.mosaic': ['Mozaika', 'glass', '#38bdf8', 0],
-  'resource.goblet': ['Pohár', 'goblet', '#84cc16', 0],
-  'resource.planks': ['Prkna', 'glass', '#d97706', 0],
-  'resource.parchment': ['Pergamen', 'glass', '#fde68a', 0],
-  'resource.ink': ['Inkoust', 'retort', '#6366f1', 0],
-  'resource.salt': ['Sůl', 'good', '#f1f5f9', 0],
-  'resource.door': ['Dveře', 'glass', '#b45309', 0],
-  'resource.barrel': ['Sud', 'retort', '#d97706', 0],
-  'resource.herbs': ['Byliny', 'food', '#22c55e', 0],
-  'resource.manuscript': ['Rukopis', 'glass', '#fcd34d', 0],
-  'resource.wardrobe': ['Skříň', 'glass', '#92400e', 0],
-  'resource.saffron': ['Šafrán', 'good', '#f97316', 0],
-  'resource.wax_seal': ['Vosková pečeť', 'locket', '#dc2626', 0],
-  'resource.tome': ['Svazek', 'glass', '#a855f7', 0],
-  'resource.chili': ['Chilli', 'food', '#ef4444', 0],
-  'resource.secretary': ['Sekretář', 'glass', '#b45309', 0],
-  'resource.cinnamon': ['Skořice', 'good', '#ea580c', 0],
-  'resource.grimoire': ['Grimoár', 'glass', '#8b5cf6', 0],
-  'resource.illuminated_locket': ['Iluminovaný medailon', 'locket', '#f59e0b', 0],
-  'resource.retort': ['Křivule (kotlík)', 'retort', '#d97706', 0],
-  'resource.lead_glass': ['Olovnaté sklo', 'glass', '#cbd5e1', 0]
+const HOH_RESOURCE_LABELS = {
+  'resource.coins': ['Mince', '#eab308', 0],
+  'resource.food': ['Jídlo', '#84cc16', 0],
+  'resource.research_points': ['Výzkumné body', '#38bdf8', 1],
+  'resource.premium': ['Drahokamy', '#a855f7', 1],
+  'resource.gems': ['Drahokamy', '#a855f7', 1],
+  'resource.petroglyph': ['Petroglyf', '#14b8a6', 1],
+  'resource.minoan_frescoes': ['Mínojské fresky', '#14b8a6', 1],
+  'resource.greek_lyre': ['Řecká lyra', '#14b8a6', 1],
+  'resource.etruscan_bronze_mirror': ['Bronzové zrcadlo', '#14b8a6', 1],
+  'resource.roman_cameo_ring': ['Kamejový prsten', '#14b8a6', 1],
+  'resource.byzantine_ewer': ['Byzantský džbán', '#14b8a6', 1],
+  'resource.frankish_fibula': ['Franská spona', '#14b8a6', 1],
+  'resource.medieval_tapestry': ['Tapiserie', '#14b8a6', 1],
+  'resource.iberian_torc_necklace': ['Iberský náhrdelník', '#14b8a6', 1],
+  'resource.arabesque_wood_carving': ['Dřevořezba', '#14b8a6', 1],
+  'resource.cloisonne_enamel': ['Smaltovaná váza', '#14b8a6', 1],
+  'resource.illuminated_locket': ['Iluminovaný medailon', '#f59e0b', 0],
+  'resource.retort': ['Křivule (kotlík)', '#d97706', 0],
+  'resource.lead_glass': ['Olovnaté sklo', '#94a3b8', 0]
 };
 
 function hohLoadPrefs() {
   const def = {
     theme: 'auto',
-    pos: { top: 44, left: null },
+    pos: { top: null, left: null },
     minimized: false,
     defaultPirates: 5,
     saveCurrentGoods: false,
@@ -112,9 +96,19 @@ function hohLoadPrefs() {
   }
 }
 
+function hohLoadLearnedMap() {
+  try {
+    const m = JSON.parse(localStorage.getItem(HOH_LEARNED_MAP_KEY) || 'null');
+    return (m && typeof m === 'object') ? m : {};
+  } catch (_) {
+    return {};
+  }
+}
+
 const HOH = {
-  version: '1.1.0',
+  version: '1.2.0',
   prefs: hohLoadPrefs(),
+  learnedGifts: hohLoadLearnedMap(),
   state: {
     mode: 'auto',
     panelHidden: false,
@@ -124,6 +118,7 @@ const HOH = {
     athAge: '',
     playerGoods: [],
     inventory: {},
+    croppedIcons: {},
     gameId: '',
     encounterInfo: '',
     pirateCount: 5,
@@ -146,6 +141,19 @@ HOH.savePrefs = function () {
   try { localStorage.setItem(HOH_STORAGE_KEY, JSON.stringify(HOH.prefs)); } catch (_) {}
 };
 
+HOH.saveLearnedGifts = function () {
+  try { localStorage.setItem(HOH_LEARNED_MAP_KEY, JSON.stringify(HOH.learnedGifts)); } catch (_) {}
+};
+
+HOH.learnGiftResource = function (giftId, resKey) {
+  if (!giftId || !resKey) return;
+  const k = HOH.getEffectiveEra() + '::' + giftId;
+  if (HOH.learnedGifts[k] !== resKey) {
+    HOH.learnedGifts[k] = resKey;
+    HOH.saveLearnedGifts();
+  }
+};
+
 HOH.notify = function () {
   if (typeof HOH.solveNegotiation === 'function') HOH.state.solution = HOH.solveNegotiation();
   if (typeof HOH.onUpdate === 'function') HOH.onUpdate();
@@ -160,17 +168,23 @@ HOH.getEraIndex = function (ageKey) {
   return idx >= 0 ? idx : (HOH_ERA_ORDER.length - 1);
 };
 
-HOH.resolvePlayerGoodKey = function (eraOffset, goodSlot) {
+HOH.resolvePlayerGoodKey = function (eraOffset, goodSlot, giftId) {
+  const era = HOH.getEffectiveEra();
+  if (giftId) {
+    const learned = HOH.learnedGifts[era + '::' + giftId];
+    if (learned) return learned;
+  }
   if (!goodSlot || goodSlot < 1 || goodSlot > 3) return '';
-  const targetIdx = HOH.getEraIndex(HOH.getEffectiveEra()) + (eraOffset || 0);
+  const targetIdx = HOH.getEraIndex(era) + (eraOffset || 0);
   if (targetIdx < 1) return 'resource.food';
-  const arrIdx = (targetIdx - 1) * 3 + (goodSlot - 1);
-  return (arrIdx >= 0 && arrIdx < HOH.state.playerGoods.length) ? HOH.state.playerGoods[arrIdx] : '';
+  if (era === 'age.LateGothicEra' && eraOffset === -1 && HOH.state.playerGoods.length === 36) {
+    return HOH.state.playerGoods[33 + (goodSlot - 1)] || '';
+  }
+  return '';
 };
 
 HOH.getGiftPrefKey = function (gift) {
   if (!gift) return '';
-  if (gift.resourceKey && gift.resourceKey !== 'resource.food') return gift.resourceKey;
   return gift.cleanId || gift.giftId || ('slot_' + gift.index);
 };
 
@@ -206,9 +220,15 @@ HOH.cycleGiftCap = function (gift) {
 };
 
 HOH.getKnownStock = function (gift) {
-  if (!gift || !gift.resourceKey) return null;
-  return Object.prototype.hasOwnProperty.call(HOH.state.inventory, gift.resourceKey)
-    ? HOH.state.inventory[gift.resourceKey]
+  if (!gift) return null;
+  let rk = gift.resourceKey;
+  if (!rk && gift.giftId) {
+    rk = HOH.learnedGifts[HOH.getEffectiveEra() + '::' + gift.giftId] || '';
+    if (rk) gift.resourceKey = rk;
+  }
+  if (!rk) return null;
+  return Object.prototype.hasOwnProperty.call(HOH.state.inventory, rk)
+    ? HOH.state.inventory[rk]
     : null;
 };
 
@@ -223,13 +243,18 @@ HOH.getEffectiveCap = function (gift, pirateCount) {
   return pirateCount;
 };
 
+// Výchozí priorita pro 1. tah jede vždy 1., 2., 3. ... zleva doprava podle lišty ve hře
 HOH.getOrderedGiftIndices = function (gifts) {
   return gifts
     .map((g, idx) => {
       const cPos = HOH.prefs.customOrder.indexOf(HOH.getGiftPrefKey(g));
-      return { idx, saved: HOH.isGiftSaved(g), cPos: cPos >= 0 ? cPos : 999, prio: g.basePriority };
+      return { idx, saved: HOH.isGiftSaved(g), cPos: cPos >= 0 ? cPos : 999 };
     })
-    .sort((a, b) => (a.saved !== b.saved ? (a.saved ? 1 : -1) : (a.cPos !== b.cPos ? a.cPos - b.cPos : a.prio - b.prio)))
+    .sort((a, b) => {
+      if (a.saved !== b.saved) return a.saved ? 1 : -1;
+      if (a.cPos !== b.cPos) return a.cPos - b.cPos;
+      return a.idx - b.idx;
+    })
     .map((x) => x.idx);
 };
 
@@ -254,78 +279,54 @@ HOH.describeGift = function (giftId, resourceKey, goodSlot, eraOffset, index) {
   const isPrevGood = /Good_\d+_Previous/i.test(cleanId) || (goodSlot > 0 && eraOffset < 0);
   const isTech = /TechMaterial/i.test(cleanId);
   const isRp = /ResearchPoints/i.test(cleanId) || resourceKey === 'resource.research_points';
-  const slotPos = (index + 1) + '. v dolní liště';
+  const slotPos = (index + 1) + '. pozice zleva v dolní liště';
+  const slotColors = ['#eab308', '#d97706', '#94a3b8', '#22c55e', '#f59e0b', '#38bdf8', '#14b8a6', '#a855f7', '#f43f5e', '#84cc16'];
 
-  if (resourceKey && HOH_RESOURCE_META[resourceKey]) {
-    const [name, iconType, color, rareFlag] = HOH_RESOURCE_META[resourceKey];
-    const isRare = Boolean(rareFlag) || isTech || isRp;
-    const basePriority = (resourceKey === 'resource.coins' || resourceKey === 'resource.food')
-      ? (5 + index)
-      : (isCurrentGood ? (40 + index) : (isRare ? (85 + index) : (20 + index)));
-    return { cleanId, tooltip: name + ' (' + slotPos + ')', iconType, color, isCurrentGood, isRare, basePriority };
-  }
-  if (isCurrentGood) {
-    const gIdx = Math.max(0, (goodSlot || 1) - 1);
+  if (resourceKey && HOH_RESOURCE_LABELS[resourceKey]) {
+    const [name, color, rareFlag] = HOH_RESOURCE_LABELS[resourceKey];
     return {
       cleanId,
-      tooltip: 'Současné zboží (' + slotPos + ')',
-      iconType: ['goblet', 'locket', 'retort', 'glass'][gIdx % 4],
-      color: ['#84cc16', '#22c55e', '#10b981', '#a855f7'][gIdx % 4],
-      isCurrentGood: true,
-      isRare: false,
-      basePriority: 40 + index
+      tooltip: name + ' (' + slotPos + ')',
+      color,
+      isCurrentGood,
+      isRare: Boolean(rareFlag) || isTech || isRp,
+      basePriority: index
     };
   }
-  if (isPrevGood) {
-    const gIdx = Math.max(0, (goodSlot || 1) - 1);
-    return {
-      cleanId,
-      tooltip: 'Předchozí zboží (' + slotPos + ')',
-      iconType: ['locket', 'retort', 'glass'][gIdx % 3],
-      color: ['#f59e0b', '#fb923c', '#cbd5e1'][gIdx % 3],
-      isCurrentGood: false,
-      isRare: false,
-      basePriority: 18 + index
-    };
-  }
-  if (isTech || isRp) {
-    return {
-      cleanId,
-      tooltip: (isRp ? 'Výzkumné body' : 'Tech. surovina') + ' (' + slotPos + ')',
-      iconType: isRp ? 'flask' : 'vase',
-      color: isRp ? '#38bdf8' : '#14b8a6',
-      isCurrentGood: false,
-      isRare: true,
-      basePriority: 85 + index
-    };
-  }
+
+  let label = (index + 1) + '. surovina';
+  if (/Coins/i.test(cleanId)) label = 'Mince';
+  else if (/Food/i.test(cleanId)) label = 'Jídlo';
+  else if (isRp) label = 'Výzkumné body';
+  else if (isTech) label = 'Technologická surovina';
+  else if (isCurrentGood) label = 'Zboží současné doby';
+  else if (isPrevGood) label = 'Zboží předchozí doby';
+
   return {
     cleanId: cleanId || ('slot_' + (index + 1)),
-    tooltip: slotPos,
-    iconType: index === 0 ? 'coin' : 'good',
-    color: ['#eab308', '#f59e0b', '#fb923c', '#84cc16', '#cbd5e1', '#38bdf8', '#14b8a6', '#a855f7'][index % 8],
-    isCurrentGood: false,
-    isRare: false,
-    basePriority: 25 + index
+    tooltip: label + ' (' + slotPos + ')',
+    color: isRp ? '#38bdf8' : (isTech ? '#14b8a6' : slotColors[index % slotColors.length]),
+    isCurrentGood,
+    isRare: isTech || isRp,
+    basePriority: index
   };
 };
 
 HOH.initManualGame = function (pirateCount, giftCount) {
   const pCount = Math.max(2, Math.min(6, Number(pirateCount) || 5));
-  const gCount = Math.max(2, Math.min(10, Number(giftCount) || 7));
-  const icons = ['coin', 'locket', 'retort', 'goblet', 'glass', 'flask', 'vase', 'good', 'gem', 'food'];
-  const palette = ['#eab308', '#f59e0b', '#d97706', '#84cc16', '#cbd5e1', '#38bdf8', '#14b8a6', '#a855f7', '#f43f5e', '#22c55e'];
+  const gCount = Math.max(2, Math.min(10, Number(giftCount) || 5));
+  const palette = ['#eab308', '#d97706', '#94a3b8', '#22c55e', '#f59e0b', '#38bdf8', '#14b8a6', '#a855f7', '#f43f5e', '#84cc16'];
+  HOH.state.croppedIcons = {};
   HOH.state.gifts = Array.from({ length: gCount }, (_, i) => ({
     index: i,
     giftId: 'manual_slot_' + (i + 1),
     cleanId: 'manual_slot_' + (i + 1),
     resourceKey: '',
-    tooltip: (i + 1) + '. surovina v dolní liště',
-    iconType: icons[i % icons.length],
+    tooltip: (i + 1) + '. surovina zleva v dolní liště',
     color: palette[i % palette.length],
     isCurrentGood: false,
     isRare: false,
-    basePriority: 10 + i,
+    basePriority: i,
     unitCost: 1
   }));
   HOH.state.mode = 'manual';
@@ -504,56 +505,54 @@ HOH.parseAthStateDto = function (bytes) {
 };
 
 
-const HOH_PLAYER_CACHE_KEY = 'pm_hoh_player_cache_v1';
+const HOH_CACHE_KEY = 'pm_hoh_player_cache_v2';
 
 try {
-  const cached = JSON.parse(localStorage.getItem(HOH_PLAYER_CACHE_KEY) || 'null');
-  if (cached && typeof cached === 'object') {
-    if (cached.playerAge) HOH.state.playerAge = cached.playerAge;
-    if (cached.athAge) HOH.state.athAge = cached.athAge;
-    if (Array.isArray(cached.playerGoods) && cached.playerGoods.length >= 3) {
-      HOH.state.playerGoods = cached.playerGoods;
+  const c = JSON.parse(localStorage.getItem(HOH_CACHE_KEY) || 'null');
+  if (c && typeof c === 'object') {
+    if (c.playerAge) HOH.state.playerAge = c.playerAge;
+    if (c.athAge) HOH.state.athAge = c.athAge;
+    if (Array.isArray(c.playerGoods) && c.playerGoods.length >= 3) HOH.state.playerGoods = c.playerGoods;
+    if (c.inventory && typeof c.inventory === 'object') {
+      HOH.state.inventory = Object.assign({}, c.inventory, HOH.state.inventory);
     }
   }
 } catch (_) {}
 
 HOH.savePlayerCache = function () {
   try {
-    localStorage.setItem(HOH_PLAYER_CACHE_KEY, JSON.stringify({
+    localStorage.setItem(HOH_CACHE_KEY, JSON.stringify({
       playerAge: HOH.state.playerAge,
       athAge: HOH.state.athAge,
-      playerGoods: HOH.state.playerGoods
+      playerGoods: HOH.state.playerGoods,
+      inventory: HOH.state.inventory
     }));
   } catch (_) {}
 };
 
+function hohPf(arr, f, wt) {
+  for (let i = 0; i < arr.length; i++) if (arr[i].f === f && arr[i].wt === wt) return arr[i];
+  return null;
+}
+
 HOH.clearActiveNegotiation = function () {
-  if (HOH._winHideTimer) {
-    clearTimeout(HOH._winHideTimer);
-    HOH._winHideTimer = null;
-  }
-  HOH.state.gameId = '';
-  HOH.state.encounterInfo = '';
-  HOH.state.gifts = [];
-  HOH.state.turns = [];
-  HOH.state.solution = null;
-  HOH.state.manualOpen = false;
-  HOH.state.pirateCountLocked = false;
-  HOH.state.pirateCount = HOH.prefs.defaultPirates;
-  HOH.state.panelHidden = true;
+  if (HOH._winTimer) { clearTimeout(HOH._winTimer); HOH._winTimer = null; }
+  if (typeof HOH.cancelCanvasIconCrop === 'function') HOH.cancelCanvasIconCrop();
+  Object.assign(HOH.state, {
+    gameId: '', encounterInfo: '', gifts: [], turns: [], croppedIcons: {},
+    solution: null, manualOpen: false, pirateCountLocked: false,
+    pirateCount: HOH.prefs.defaultPirates, panelHidden: true
+  });
   if (typeof HOH.onUpdate === 'function') HOH.onUpdate();
 };
 
 HOH.scheduleAutoHideIfWon = function () {
-  if (HOH._winHideTimer) {
-    clearTimeout(HOH._winHideTimer);
-    HOH._winHideTimer = null;
-  }
+  if (HOH._winTimer) { clearTimeout(HOH._winTimer); HOH._winTimer = null; }
   const sol = HOH.state.solution;
   if (sol && sol.status === 'won' && HOH.state.gifts.length > 0) {
     const wonId = HOH.state.gameId;
-    HOH._winHideTimer = setTimeout(() => {
-      HOH._winHideTimer = null;
+    HOH._winTimer = setTimeout(() => {
+      HOH._winTimer = null;
       if (HOH.state.gameId === wonId && HOH.state.solution && HOH.state.solution.status === 'won') {
         HOH.clearActiveNegotiation();
       }
@@ -561,97 +560,136 @@ HOH.scheduleAutoHideIfWon = function () {
   }
 };
 
+HOH.extractInvKeys = function (bytes) {
+  const keys = [];
+  const scan = (buf, d) => {
+    if (d > 2) return;
+    const fields = HOH.pbParseFields(buf);
+    for (let i = 0; i < fields.length; i++) {
+      const fld = fields[i];
+      if (fld.wt === 2 && fld.v.length >= 10 && fld.v.length <= 80) {
+        const s = HOH.pbToString(fld.v);
+        if (s && s.indexOf('resource.') === 0) {
+          if (!keys.includes(s)) keys.push(s);
+          return;
+        }
+      }
+    }
+    for (let i = 0; i < fields.length; i++) {
+      if (fields[i].wt === 2 && fields[i].v.length >= 8) scan(fields[i].v, d + 1);
+    }
+  };
+  scan(bytes, 0);
+  return keys;
+};
+
+HOH.autoLearnFromTurn = function (prevInv, updKeys) {
+  const st = HOH.state;
+  if (!updKeys.length || !st.turns.length || !st.gifts.length) return;
+  const last = st.turns.length - 1, curT = st.turns[last], prevT = last > 0 ? st.turns[last - 1] : null;
+  const used = new Map();
+  for (let p = 0; p < st.pirateCount; p++) {
+    if (prevT && prevT.slots[p] && prevT.slots[p].result === 0) continue;
+    const sl = curT.slots[p];
+    if (sl) used.set(sl.giftIdx, (used.get(sl.giftIdx) || 0) + 1);
+  }
+  const taken = new Set(st.gifts.map((g) => g.resourceKey).filter(Boolean));
+  ['resource.coins', 'resource.food', 'resource.research_points', 'resource.premium', 'resource.gems'].forEach((k) => taken.add(k));
+  const free = updKeys.filter((rk) => !taken.has(rk));
+  if (!free.length) return;
+
+  const unk = [];
+  used.forEach((cnt, gIdx) => {
+    const g = st.gifts[gIdx];
+    if (g && !g.resourceKey) unk.push({ g, drop: cnt * g.unitCost });
+  });
+  if (!unk.length) return;
+
+  const learn = (g, rk) => {
+    g.resourceKey = rk;
+    HOH.learnGiftResource(g.giftId, rk);
+    g.tooltip = HOH.describeGift(g.giftId, rk, g.goodSlot, g.eraOffset, g.index).tooltip;
+  };
+  if (unk.length === 1 && free.length === 1) { learn(unk[0].g, free[0]); return; }
+  unk.forEach((it) => {
+    const m = free.filter((rk) => Object.prototype.hasOwnProperty.call(prevInv, rk) &&
+      Math.abs((prevInv[rk] - (st.inventory[rk] || 0)) - it.drop) <= 2);
+    if (m.length === 1) learn(it.g, m[0]);
+  });
+};
+
 HOH.parseGiftEntry = function (entryBytes, index) {
   const outer = HOH.pbParseFields(entryBytes);
-  let defBytes = null;
-  let weight = 1.0;
-  for (let i = 0; i < outer.length; i++) {
-    if (outer[i].f === 1 && outer[i].wt === 2) defBytes = outer[i].v;
-    if (outer[i].f === 2 && outer[i].wt === 5) weight = HOH.pbToFloat32(outer[i].v);
-  }
-  if (!defBytes) return null;
-
-  const inner = HOH.pbParseFields(defBytes);
-  let giftId = '';
-  let dynBytes = null;
-  for (let i = 0; i < inner.length; i++) {
-    if (inner[i].f === 1 && inner[i].wt === 2) giftId = HOH.pbToString(inner[i].v);
-    if (inner[i].f === 2 && inner[i].wt === 2) dynBytes = inner[i].v;
-  }
-
+  const defFld = hohPf(outer, 1, 2), wFld = hohPf(outer, 2, 5);
+  if (!defFld) return null;
+  const weight = wFld ? HOH.pbToFloat32(wFld.v) : 1.0;
+  const inner = HOH.pbParseFields(defFld.v);
+  const gidFld = hohPf(inner, 1, 2), dynFld = hohPf(inner, 2, 2);
+  const giftId = gidFld ? HOH.pbToString(gidFld.v) : '';
   const playerEraIdx = HOH.getEraIndex(HOH.getEffectiveEra());
-  let chosen = null;
+  let chosen = null, bestEra = -1;
 
-  if (dynBytes) {
-    const dynBody = HOH.pbParseFields(dynBytes).find((x) => x.f === 2 && x.wt === 2);
+  if (dynFld) {
+    const dynBody = hohPf(HOH.pbParseFields(dynFld.v), 2, 2);
     const entries = dynBody ? HOH.pbParseFields(dynBody.v) : [];
     for (let a = 0; a < entries.length; a++) {
       if (entries[a].wt !== 2) continue;
       const pair = HOH.pbParseFields(entries[a].v);
-      const ageFld = pair.find((x) => x.f === 1 && x.wt === 2);
-      const gdAny = pair.find((x) => x.f === 2 && x.wt === 2);
+      const ageFld = hohPf(pair, 1, 2), gdAny = hohPf(pair, 2, 2);
       if (!gdAny) continue;
-      const stepEraIdx = ageFld ? HOH.getEraIndex(HOH.pbToString(ageFld.v)) : 0;
-
-      const gdPay = HOH.pbParseFields(gdAny.v).find((x) => x.f === 2 && x.wt === 2);
-      const wrap = gdPay ? HOH.pbParseFields(gdPay.v).find((x) => x.f === 1 && x.wt === 2) : null;
+      const sEra = ageFld ? HOH.getEraIndex(HOH.pbToString(ageFld.v)) : 0;
+      const gdPay = hohPf(HOH.pbParseFields(gdAny.v), 2, 2);
+      const wrap = gdPay ? hohPf(HOH.pbParseFields(gdPay.v), 1, 2) : null;
       const sub = wrap ? HOH.pbParseFields(wrap.v) : [];
-      const sType = sub.find((x) => x.f === 1 && x.wt === 2);
-      const sBody = sub.find((x) => x.f === 2 && x.wt === 2);
+      const sType = hohPf(sub, 1, 2), sBody = hohPf(sub, 2, 2);
       if (!sType || !sBody) continue;
 
-      const tStr = HOH.pbToString(sType.v);
-      const vf = HOH.pbParseFields(sBody.v);
-      const step = { resourceKey: '', goodSlot: 0, eraOffset: 0, baseAmount: 1 };
+      const tStr = HOH.pbToString(sType.v), vf = HOH.pbParseFields(sBody.v);
+      const step = { rk: '', gs: 0, eo: 0, amt: 1 };
       if (tStr.endsWith('/ResourceGiftDTO')) {
-        const rk = vf.find((x) => x.f === 1 && x.wt === 2);
-        const am = vf.find((x) => x.f === 2 && x.wt === 0);
-        if (rk) step.resourceKey = HOH.pbToString(rk.v);
-        step.baseAmount = am ? am.v : 1;
+        const rk = hohPf(vf, 1, 2), am = hohPf(vf, 2, 0);
+        if (rk) step.rk = HOH.pbToString(rk.v);
+        step.amt = am ? am.v : 1;
       } else if (tStr.endsWith('/GoodGiftDTO')) {
-        const gs = vf.find((x) => x.f === 2 && x.wt === 0);
-        const am = vf.find((x) => x.f === 3 && x.wt === 0);
-        const eo = vf.find((x) => x.f === 4 && x.wt === 0);
-        if (gs) step.goodSlot = gs.v;
-        if (am) step.baseAmount = am.v;
-        if (eo) step.eraOffset = eo.v;
+        const gs = hohPf(vf, 2, 0), am = hohPf(vf, 3, 0), eo = hohPf(vf, 4, 0);
+        if (gs) step.gs = gs.v;
+        if (am) step.amt = am.v;
+        if (eo) step.eo = eo.v;
       }
-      if (!chosen || stepEraIdx <= playerEraIdx) chosen = step;
+      if ((sEra <= playerEraIdx && sEra >= bestEra) || !chosen) {
+        if (sEra <= playerEraIdx) bestEra = sEra;
+        chosen = step;
+      }
     }
   }
 
-  let resourceKey = chosen ? chosen.resourceKey : '';
-  const goodSlot = chosen ? chosen.goodSlot : 0;
-  let eraOffset = chosen ? chosen.eraOffset : 0;
-  const baseAmount = chosen ? chosen.baseAmount : 1;
+  let rk = chosen ? chosen.rk : '';
+  const gs = chosen ? chosen.gs : 0;
+  let eo = chosen ? chosen.eo : 0;
+  const amt = chosen ? chosen.amt : 1;
+  if (/Previous2/i.test(giftId) && eo === 0 && gs > 0) eo = -2;
+  else if (/Previous/i.test(giftId) && eo === 0 && gs > 0) eo = -1;
+  if (!rk && gs > 0) rk = HOH.resolvePlayerGoodKey(eo, gs, giftId);
 
-  if (/Previous2/i.test(giftId) && eraOffset === 0 && goodSlot > 0) eraOffset = -2;
-  else if (/Previous/i.test(giftId) && eraOffset === 0 && goodSlot > 0) eraOffset = -1;
-  if (!resourceKey && goodSlot > 0) resourceKey = HOH.resolvePlayerGoodKey(eraOffset, goodSlot);
-
-  const desc = HOH.describeGift(giftId, resourceKey, goodSlot, eraOffset, index);
-  const unitCost = Math.max(1, Math.floor(baseAmount * weight + 1e-6));
-  return Object.assign({ index, giftId, resourceKey, goodSlot, eraOffset, weight, unitCost }, desc);
+  const desc = HOH.describeGift(giftId, rk, gs, eo, index);
+  const unitCost = Math.max(1, Math.floor(amt * weight + 1e-6));
+  return Object.assign({ index, giftId, resourceKey: rk, goodSlot: gs, eraOffset: eo, weight, unitCost }, desc);
 };
 
-HOH.parseNegotiationGame = function (bytes, reqPirateHint) {
-  const fields = HOH.pbParseFields(bytes);
-  let gameId = '';
-  let encounterInfo = '';
-  const gifts = [];
-  let remainingTurns = 0;
-  const rawTurns = [];
+HOH.parseNegotiationGame = function (bytes, reqHint) {
+  let gameId = '', encounterInfo = '', remainingTurns = 0;
+  const gifts = [], rawTurns = [];
 
-  for (let i = 0; i < fields.length; i++) {
-    const fld = fields[i];
+  HOH.pbParseFields(bytes).forEach((fld) => {
     if (fld.f === 1 && fld.wt === 2) {
-      const idSub = HOH.pbParseFields(fld.v).find((x) => x.f === 1 && x.wt === 2);
+      const idSub = hohPf(HOH.pbParseFields(fld.v), 1, 2);
       gameId = Array.from(idSub ? idSub.v : fld.v, (b) => b.toString(16).padStart(2, '0')).join('');
     } else if (fld.f === 2 && fld.wt === 2) {
-      const locBody = HOH.pbParseFields(fld.v).find((x) => x.f === 2 && x.wt === 2);
-      if (locBody) {
-        const nums = HOH.pbParseFields(locBody.v).filter((x) => x.wt === 0).map((x) => x.v);
-        if (nums.length >= 2) encounterInfo = 'Střet ' + nums.slice(1).join('/');
+      const lb = hohPf(HOH.pbParseFields(fld.v), 2, 2);
+      if (lb) {
+        const lf = HOH.pbParseFields(lb.v);
+        const diff = hohPf(lf, 2, 0), stg = hohPf(lf, 3, 0), enc = hohPf(lf, 4, 0);
+        encounterInfo = (diff ? ('Obt. ' + diff.v + ' • ') : '') + 'Střet ' + ((stg ? stg.v : 0) + 1) + '-' + ((enc ? enc.v : 0) + 1);
       }
     } else if (fld.f === 4 && fld.wt === 2) {
       const g = HOH.parseGiftEntry(fld.v, gifts.length);
@@ -659,86 +697,68 @@ HOH.parseNegotiationGame = function (bytes, reqPirateHint) {
     } else if (fld.f === 5 && fld.wt === 0) {
       remainingTurns = fld.v;
     } else if (fld.f === 6 && fld.wt === 2) {
-      const tf = HOH.pbParseFields(fld.v);
       let turnIndex = 0;
       const rawSlots = [];
-      for (let j = 0; j < tf.length; j++) {
-        if (tf[j].f === 1 && tf[j].wt === 0) turnIndex = tf[j].v;
-        else if (tf[j].f === 2 && tf[j].wt === 2) {
-          const sf = HOH.pbParseFields(tf[j].v);
-          let pirateIndex = 0;
-          let sGiftId = '';
-          let result = 0;
-          for (let k = 0; k < sf.length; k++) {
-            if (sf[k].f === 1 && sf[k].wt === 0) pirateIndex = sf[k].v;
-            if (sf[k].f === 2 && sf[k].wt === 2) sGiftId = HOH.pbToString(sf[k].v);
-            if (sf[k].f === 3 && sf[k].wt === 0) result = sf[k].v;
-          }
-          rawSlots.push({ pirateIndex, giftId: sGiftId, result });
+      HOH.pbParseFields(fld.v).forEach((tf) => {
+        if (tf.f === 1 && tf.wt === 0) turnIndex = tf.v;
+        else if (tf.f === 2 && tf.wt === 2) {
+          const sf = HOH.pbParseFields(tf.v);
+          const pF = hohPf(sf, 1, 0), gF = hohPf(sf, 2, 2), rF = hohPf(sf, 3, 0);
+          rawSlots.push({ pirateIndex: pF ? pF.v : 0, giftId: gF ? HOH.pbToString(gF.v) : '', result: rF ? rF.v : 0 });
         }
-      }
+      });
       rawTurns.push({ turnIndex, rawSlots });
     }
-  }
+  });
   if (!gifts.length) return false;
 
   const giftById = {};
-  for (let i = 0; i < gifts.length; i++) giftById[gifts[i].giftId] = i;
+  gifts.forEach((g, i) => { giftById[g.giftId] = i; });
   rawTurns.sort((a, b) => a.turnIndex - b.turnIndex);
 
   let maxP = -1;
   rawTurns.forEach((t) => t.rawSlots.forEach((s) => { if (s.pirateIndex > maxP) maxP = s.pirateIndex; }));
 
-  let pirateCount = (HOH.state.gameId === gameId && HOH.state.pirateCountLocked)
-    ? HOH.state.pirateCount
-    : HOH.prefs.defaultPirates;
-  if (reqPirateHint >= 2 && reqPirateHint <= 6) pirateCount = reqPirateHint;
-  if (maxP + 1 >= 2) pirateCount = Math.max(maxP + 1, reqPirateHint || 0);
+  const st = HOH.state;
+  let pCnt = (st.gameId === gameId && st.pirateCountLocked) ? st.pirateCount : HOH.prefs.defaultPirates;
+  if (reqHint >= 2 && reqHint <= 6) pCnt = reqHint;
+  if (maxP + 1 >= 2) pCnt = Math.max(maxP + 1, reqHint || 0);
 
-  const lockedAt = Array(pirateCount).fill(null);
-  const turns = [];
-  for (let t = 0; t < rawTurns.length; t++) {
-    const slots = Array(pirateCount).fill(null);
-    rawTurns[t].rawSlots.forEach((rs) => {
-      if (rs.pirateIndex >= 0 && rs.pirateIndex < pirateCount) {
+  const lockedAt = Array(pCnt).fill(null);
+  const turns = rawTurns.map((rt) => {
+    const slots = Array(pCnt).fill(null);
+    rt.rawSlots.forEach((rs) => {
+      if (rs.pirateIndex >= 0 && rs.pirateIndex < pCnt) {
         const gIdx = Object.prototype.hasOwnProperty.call(giftById, rs.giftId) ? giftById[rs.giftId] : 0;
         slots[rs.pirateIndex] = { giftIdx: gIdx, giftId: rs.giftId, result: rs.result };
       }
     });
-    for (let p = 0; p < pirateCount; p++) {
+    for (let p = 0; p < pCnt; p++) {
       if (!slots[p] && lockedAt[p]) slots[p] = { giftIdx: lockedAt[p].giftIdx, giftId: lockedAt[p].giftId, result: 0 };
       if (slots[p] && slots[p].result === 0) lockedAt[p] = { giftIdx: slots[p].giftIdx, giftId: slots[p].giftId };
     }
-    turns.push({ turnIndex: rawTurns[t].turnIndex, slots });
-  }
+    return { turnIndex: rt.turnIndex, slots };
+  });
 
-  if (HOH._winHideTimer) {
-    clearTimeout(HOH._winHideTimer);
-    HOH._winHideTimer = null;
-  }
-  if (HOH.state.gameId !== gameId) HOH.prefs.minimized = false;
-  HOH.state.panelHidden = false;
-  HOH.state.mode = 'auto';
-  HOH.state.gameId = gameId || ('auto_' + Date.now());
-  HOH.state.encounterInfo = encounterInfo;
-  HOH.state.pirateCount = pirateCount;
-  HOH.state.pirateCountLocked = rawTurns.length > 0 || Boolean(reqPirateHint);
-  HOH.state.remainingTurns = remainingTurns;
-  HOH.state.maxTurns = Math.max(3, turns.length + remainingTurns);
-  HOH.state.gifts = gifts;
-  HOH.state.turns = turns;
-  HOH.state.lastPacketAt = new Date().toLocaleTimeString('cs-CZ');
+  if (HOH._winTimer) { clearTimeout(HOH._winTimer); HOH._winTimer = null; }
+  if (st.gameId !== gameId) { HOH.prefs.minimized = false; st.croppedIcons = {}; }
+  Object.assign(st, {
+    panelHidden: false, mode: 'auto', gameId: gameId || ('auto_' + Date.now()),
+    encounterInfo, pirateCount: pCnt, pirateCountLocked: rawTurns.length > 0 || Boolean(reqHint),
+    remainingTurns, maxTurns: Math.max(3, turns.length + remainingTurns),
+    gifts, turns, lastPacketAt: new Date().toLocaleTimeString('cs-CZ')
+  });
+  if (typeof HOH.scheduleCanvasIconCrop === 'function') HOH.scheduleCanvasIconCrop(st.gameId);
   return true;
 };
 
 HOH.inspectOutgoingTurnReq = function (u8) {
   if (!u8 || u8.length < 16) return 0;
-  let maxP = -1;
-  let cnt = 0;
+  let maxP = -1, cnt = 0;
   HOH.pbParseFields(u8).forEach((fld) => {
     if (fld.f === 3 && fld.wt === 2) {
       cnt++;
-      const pf = HOH.pbParseFields(fld.v).find((x) => x.f === 1 && x.wt === 0);
+      const pf = hohPf(HOH.pbParseFields(fld.v), 1, 0);
       if ((pf ? pf.v : 0) > maxP) maxP = pf ? pf.v : 0;
     }
   });
@@ -747,37 +767,37 @@ HOH.inspectOutgoingTurnReq = function (u8) {
 
 HOH.processBinaryPacket = function (url, reqBytes, resBytes) {
   if (!resBytes || resBytes.length < 8) return;
-  let updated = false;
-  let metaChanged = false;
-  const isNegEndpoint = /\/negotiation-game\//i.test(url || '');
+  let updated = false, dirty = false;
+  const isNeg = /\/negotiation-game\//i.test(url || '');
+  const prevInv = Object.assign({}, HOH.state.inventory), updKeys = [];
 
-  HOH.pbFindAnyPayloads(resBytes, 'HeroTreasureHuntEventStateDTO').forEach((b) => {
-    if (HOH.parseAthStateDto(b)) { updated = true; metaChanged = true; }
+  HOH.pbFindAnyPayloads(resBytes, 'HeroTreasureHuntEventStateDTO').forEach((b) => { if (HOH.parseAthStateDto(b)) { updated = true; dirty = true; } });
+  HOH.pbFindAnyPayloads(resBytes, 'PlayerDTO').forEach((b) => { if (HOH.parsePlayerDto(b)) { updated = true; dirty = true; } });
+  HOH.pbFindAnyPayloads(resBytes, 'InventoryDTO').forEach((b) => { if (HOH.parseInventoryBlock(b)) { updated = true; dirty = true; } });
+  HOH.pbFindAnyPayloads(resBytes, 'InventoryUpdateDTO').forEach((b) => {
+    HOH.extractInvKeys(b).forEach((k) => { if (!updKeys.includes(k)) updKeys.push(k); });
+    if (HOH.parseInventoryBlock(b)) { updated = true; dirty = true; }
   });
-  HOH.pbFindAnyPayloads(resBytes, 'PlayerDTO').forEach((b) => {
-    if (HOH.parsePlayerDto(b)) { updated = true; metaChanged = true; }
-  });
-  if (metaChanged) HOH.savePlayerCache();
-
-  HOH.pbFindAnyPayloads(resBytes, 'InventoryDTO').forEach((b) => { if (HOH.parseInventoryBlock(b)) updated = true; });
-  HOH.pbFindAnyPayloads(resBytes, 'InventoryUpdateDTO').forEach((b) => { if (HOH.parseInventoryBlock(b)) updated = true; });
 
   const neg = HOH.pbFindAnyPayloads(resBytes, 'NegotiationGameDTO');
   if (neg.length > 0) {
     const hint = reqBytes ? HOH.inspectOutgoingTurnReq(reqBytes) : 0;
     neg.forEach((b) => { if (HOH.parseNegotiationGame(b, hint)) updated = true; });
-  } else if (isNegEndpoint && HOH.state.gifts.length > 0) {
+    if (updKeys.length > 0) HOH.autoLearnFromTurn(prevInv, updKeys);
+  } else if (isNeg && HOH.state.gifts.length > 0) {
+    if (dirty) HOH.savePlayerCache();
     HOH.clearActiveNegotiation();
     return;
   }
 
+  if (dirty) HOH.savePlayerCache();
   if (updated) {
     HOH.notify();
     if (neg.length > 0) HOH.scheduleAutoHideIfWon();
   }
 };
 
-function hohCloneBodyBytes(b) {
+function hohCloneBody(b) {
   try {
     if (b instanceof ArrayBuffer) return new Uint8Array(b.slice(0));
     if (ArrayBuffer.isView(b)) return new Uint8Array(b.buffer, b.byteOffset, b.byteLength).slice();
@@ -791,16 +811,16 @@ HOH.hookNetworkInContext = function (win) {
   const urlRe = /\/game\/(startup|wakeup|negotiation-game)/i;
 
   if (typeof win.fetch === 'function') {
-    const origFetch = win.fetch;
+    const origF = win.fetch;
     win.fetch = async function (...args) {
       const [input, init] = args;
       const url = typeof input === 'string' ? input : ((input && input.url) || '');
-      const reqBytes = /negotiation-game/i.test(url) && init ? hohCloneBodyBytes(init.body) : null;
-      const res = await origFetch.apply(this, args);
+      const reqB = /negotiation-game/i.test(url) && init ? hohCloneBody(init.body) : null;
+      const res = await origF.apply(this, args);
       try {
         const ct = (res.headers && res.headers.get('content-type')) || '';
         if (/protobuf|octet-stream/i.test(ct) || urlRe.test(url)) {
-          res.clone().arrayBuffer().then((ab) => HOH.processBinaryPacket(url, reqBytes, new Uint8Array(ab))).catch(() => {});
+          res.clone().arrayBuffer().then((ab) => HOH.processBinaryPacket(url, reqB, new Uint8Array(ab))).catch(() => {});
         }
       } catch (_) {}
       return res;
@@ -808,25 +828,19 @@ HOH.hookNetworkInContext = function (win) {
   }
 
   if (win.XMLHttpRequest && win.XMLHttpRequest.prototype) {
-    const proto = win.XMLHttpRequest.prototype;
-    const origOpen = proto.open;
-    const origSend = proto.send;
-    proto.open = function (method, url, ...rest) {
-      this.__pmHohUrl = String(url || '');
-      return origOpen.call(this, method, url, ...rest);
-    };
+    const proto = win.XMLHttpRequest.prototype, origO = proto.open, origS = proto.send;
+    proto.open = function (m, url, ...rest) { this.__pmHohUrl = String(url || ''); return origO.call(this, m, url, ...rest); };
     proto.send = function (body) {
-      const url = this.__pmHohUrl || '';
-      const reqBytes = /negotiation-game/i.test(url) ? hohCloneBodyBytes(body) : null;
+      const url = this.__pmHohUrl || '', reqB = /negotiation-game/i.test(url) ? hohCloneBody(body) : null;
       this.addEventListener('loadend', () => {
         try {
           const ct = (this.getResponseHeader && this.getResponseHeader('content-type')) || '';
           if ((/protobuf|octet-stream/i.test(ct) || urlRe.test(url)) && this.response instanceof ArrayBuffer) {
-            HOH.processBinaryPacket(url, reqBytes, new Uint8Array(this.response));
+            HOH.processBinaryPacket(url, reqB, new Uint8Array(this.response));
           }
         } catch (_) {}
       });
-      return origSend.call(this, body);
+      return origS.call(this, body);
     };
   }
 };
@@ -1215,27 +1229,11 @@ function hohCompareTuple(a, b) {
 
 const HOH_ICON_3D_SVG = '<svg viewBox="0 0 64 64" width="22" height="22" style="display:block;flex-shrink:0"><defs><linearGradient id="pmhg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#fde047"/><stop offset="100%" stop-color="#b45309"/></linearGradient><linearGradient id="pmhe" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#6ee7b7"/><stop offset="100%" stop-color="#065f46"/></linearGradient></defs><circle cx="32" cy="32" r="27" fill="url(#pmhg)" stroke="#78350f" stroke-width="2"/><circle cx="32" cy="32" r="21" fill="#1c1208"/><polygon points="32,12 48,24 42,46 22,46 16,24" fill="url(#pmhe)" stroke="#a7f3d0" stroke-width="1.5"/><polygon points="32,12 48,24 32,31" fill="#34d399" opacity=".65"/></svg>';
 
-HOH.renderGiftSvg = function (type, c, s = 30) {
-  const g = {
-    coin: `<circle cx="16" cy="16" r="13" fill="${c}" stroke="#78350f" stroke-width="2"/><circle cx="16" cy="16" r="8.5" fill="none" stroke="#fef08a" stroke-width="1.6"/>`,
-    food: `<path d="M9 22c0-7 6-13 14-13 0 8-6 14-14 14z" fill="${c}" stroke="#365314" stroke-width="1.6"/><path d="M9 23l11-11" stroke="#ecfccb" stroke-width="1.5"/>`,
-    locket: `<path d="M16 4v4" stroke="#fde047" stroke-width="2"/><ellipse cx="16" cy="18" rx="10" ry="11" fill="${c}" stroke="#fde047" stroke-width="2"/><ellipse cx="16" cy="18" rx="6" ry="7" fill="#38bdf8" opacity=".85"/>`,
-    retort: `<circle cx="14" cy="19" r="8" fill="${c}" stroke="#7c2d12" stroke-width="1.8"/><path d="M14 11c0-4 8-4 12 3l-2 2c-3-4-6-4-6-1" fill="${c}" stroke="#7c2d12" stroke-width="1.6"/>`,
-    goblet: `<path d="M9 7h14l-2 9a5 5 0 0 1-10 0z" fill="${c}" stroke="#365314" stroke-width="1.7"/><path d="M16 18v7M11 25h10" stroke="#fde047" stroke-width="2.2" stroke-linecap="round"/>`,
-    glass: `<polygon points="8,14 18,8 25,15 15,22" fill="${c}" stroke="#475569" stroke-width="1.6"/><polygon points="8,14 15,22 15,25 8,17" fill="#94a3b8"/>`,
-    flask: `<path d="M13 6h6M14 6v6l-7 12a2 2 0 0 0 1.7 3h14.6a2 2 0 0 0 1.7-3l-7-12V6" fill="${c}" stroke="#e0f2fe" stroke-width="1.7"/>`,
-    vase: `<path d="M12 7h8l-1.5 4c3.5 2.5 4.5 7.5 2.5 12a3 3 0 0 1-2.7 2h-4.6a3 3 0 0 1-2.7-2c-2-4.5-1-9.5 2.5-12z" fill="${c}" stroke="#ccfbf1" stroke-width="1.6"/>`,
-    gem: `<polygon points="16,5 26,13 22,26 10,26 6,13" fill="${c}" stroke="#f3e8ff" stroke-width="1.7"/>`,
-    good: `<rect x="7" y="8" width="18" height="16" rx="3" fill="${c}" stroke="#fff" stroke-width="1.5"/><path d="M7 14h18M16 8v16" stroke="rgba(0,0,0,.35)" stroke-width="1.5"/>`
-  };
-  return `<svg viewBox="0 0 32 32" width="${s}" height="${s}" style="display:block;filter:drop-shadow(0 2px 2px rgba(0,0,0,.5))">${g[type] || g.good}</svg>`;
-};
-
 const HOH_STYLES = `
-#pmhoh-root{position:fixed;z-index:2147483646;width:684px;max-width:calc(100vw - 16px);font:12px/1.35 system-ui,"Segoe UI",sans-serif;border-radius:8px;box-shadow:0 12px 34px rgba(0,0,0,.65);border:2px solid var(--b);background:var(--bg);color:var(--fg);user-select:none;overflow:hidden}
-#pmhoh-root.pmh-dark{--h:linear-gradient(#7c2d12,#4a1908);--bg:#211c17;--bg2:#2d261f;--row:linear-gradient(#2e3b23,#3d5229);--fg:#f8fafc;--m:#cbd5e1;--b:#854d0e;--a:#f59e0b;--g:#4ade80}
-#pmhoh-root.pmh-light{--h:linear-gradient(#9a3412,#6c240c);--bg:#f5efe6;--bg2:#e7dec8;--row:linear-gradient(#d9ead3,#b6d7a8);--fg:#1e293b;--m:#475569;--b:#a16207;--a:#b45309;--g:#15803d}
-#pmhoh-root.pmh-compact{width:auto;border-radius:999px}
+#pmhoh-root{position:fixed;z-index:2147483646;width:820px;max-width:calc(100vw - 16px);font:12px/1.35 system-ui,"Segoe UI",sans-serif;border-radius:8px;box-shadow:0 12px 34px rgba(0,0,0,.68);border:2px solid var(--b);background:var(--bg);color:var(--fg);user-select:none;overflow:hidden}
+#pmhoh-root.pmh-dark{--h:linear-gradient(#7c2d12,#4a1908);--bg:rgba(33,28,23,.95);--bg2:rgba(45,38,31,.95);--row:linear-gradient(#2e3b23,#3d5229);--fg:#f8fafc;--m:#cbd5e1;--b:#854d0e;--a:#f59e0b;--g:#4ade80}
+#pmhoh-root.pmh-light{--h:linear-gradient(#9a3412,#6c240c);--bg:rgba(245,239,230,.96);--bg2:rgba(231,222,200,.96);--row:linear-gradient(#d9ead3,#b6d7a8);--fg:#1e293b;--m:#475569;--b:#a16207;--a:#b45309;--g:#15803d}
+#pmhoh-root.pmh-compact{width:auto!important;border-radius:999px}
 .pmh-hdr{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 10px;background:var(--h);color:#fde68a;cursor:move;border-bottom:1px solid var(--b)}
 #pmhoh-root.pmh-compact .pmh-hdr{border-bottom:none;padding:5px 12px}
 .pmh-b{background:rgba(0,0,0,.35);color:#fde68a;border:1px solid rgba(253,230,138,.35);border-radius:5px;padding:1px 6px;font:700 11px/1.3 system-ui;cursor:pointer}
@@ -1243,21 +1241,23 @@ const HOH_STYLES = `
 .pmh-opts,.pmh-set{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:5px 12px;background:rgba(0,0,0,.25);border-bottom:1px solid rgba(255,255,255,.08)}
 .pmh-opts{font-weight:700}
 .pmh-chk{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
-.pmh-sb{display:flex;align-items:center;gap:9px;padding:7px 12px 4px;background:var(--bg2);overflow-x:auto}
-.pmh-gi{display:flex;flex-direction:column;align-items:center;min-width:54px;padding:3px 5px;border-radius:7px;border:1px solid transparent;cursor:grab;position:relative}
+.pmh-sb{display:flex;align-items:center;gap:10px;padding:6px 12px 4px;background:var(--bg2);overflow-x:auto}
+.pmh-gi{display:flex;flex-direction:column;align-items:center;min-width:58px;padding:4px 5px 3px;border-radius:7px;border:1px solid rgba(255,255,255,.08);cursor:grab;position:relative}
 .pmh-gi:hover{border-color:var(--a);background:rgba(245,158,11,.1)}
-.pmh-gi.sav{border-color:#ef4444;background:rgba(239,68,68,.12)}
-.pmh-gi.dead{opacity:.35;filter:grayscale(.8)}
-.pmh-gn{position:absolute;top:1px;left:3px;font:800 10px/1 system-ui;color:var(--m)}
-.pmh-gc{position:absolute;top:1px;right:3px;font:700 9px/1 system-ui;color:#38bdf8;cursor:pointer}
+.pmh-gi.sav{border-color:#ef4444;background:rgba(239,68,68,.14)}
+.pmh-gi.dead{opacity:.32;filter:grayscale(.85)}
+.pmh-gn{position:absolute;top:2px;left:4px;font:800 10px/1 system-ui;color:var(--m)}
+.pmh-gc{position:absolute;top:2px;right:4px;font:700 9px/1 system-ui;color:#38bdf8;cursor:pointer}
 .pmh-gs{font:800 11px/1.2 system-ui;color:var(--g);margin-top:2px;white-space:nowrap}
+.pmh-ico{border-radius:7px;object-fit:cover;box-shadow:0 2px 5px rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.22);display:block}
+.pmh-numbox{display:flex;align-items:center;justify-content:center;border-radius:8px;font:900 15px/1 system-ui;color:#0f172a;box-shadow:0 2px 4px rgba(0,0,0,.45);border:1.5px solid rgba(255,255,255,.55)}
 .pmh-hint{text-align:center;font-size:10.5px;color:var(--m);padding:2px 10px 5px;background:var(--bg2);border-bottom:1px solid rgba(255,255,255,.08)}
 .pmh-gh,.pmh-gr{display:grid;grid-template-columns:repeat(var(--cols,5),1fr);text-align:center}
-.pmh-gh{background:rgba(0,0,0,.3);padding:4px 6px;font-weight:700}
-.pmh-gr{background:var(--row);padding:8px 6px;border-top:1px solid rgba(255,255,255,.1)}
+.pmh-gh{background:rgba(0,0,0,.32);padding:4px 6px;font-weight:700}
+.pmh-gr{background:var(--row);padding:7px 6px;border-top:1px solid rgba(255,255,255,.1)}
 .pmh-cell{display:flex;flex-direction:column;align-items:center;gap:3px;padding:2px 4px;border-right:1px solid rgba(255,255,255,.08)}
 .pmh-cell:last-child{border-right:none}
-.pmh-pill{background:#111827;color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:999px;padding:2px 8px;font:800 12px/1.1 system-ui}
+.pmh-pill{background:#111827;color:#fff;border:1px solid rgba(255,255,255,.32);border-radius:999px;padding:2px 8px;font:800 12px/1.1 system-ui}
 .pmh-pill.ok{background:#15803d;border-color:#86efac}
 .pmh-pill.sure{background:#0369a1;border-color:#7dd3fc}
 .pmh-dot{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.24);display:inline-block;margin:0 1.5px}
@@ -1273,9 +1273,147 @@ HOH.resolveThemeClass = function () {
 
 HOH.formatStock = function (n) {
   if (n == null) return '—';
-  if (n >= 1e6) return (n / 1e6).toFixed(1).replace('.', ',') + ' M';
-  if (n >= 1e4) return (n / 1e3).toFixed(1).replace('.', ',') + ' K';
+  if (n >= 1e6) return (Math.floor(n / 1e5) / 10).toFixed(1).replace('.', ',') + ' M';
+  if (n >= 1e4) return (Math.floor(n / 100) / 10).toFixed(1).replace('.', ',') + ' K';
   return n.toLocaleString('cs-CZ');
+};
+
+HOH.renderGiftVisual = function (gift, s = 32) {
+  const url = gift && HOH.state.croppedIcons[gift.index];
+  if (url) return `<img src="${url}" class="pmh-ico" width="${s}" height="${s}" draggable="false" alt="${gift.index + 1}."/>`;
+  const col = (gift && gift.color) || '#eab308';
+  return `<div class="pmh-numbox" style="width:${s}px;height:${s}px;background:${col}">${gift ? gift.index + 1 : 1}.</div>`;
+};
+
+HOH.cancelCanvasIconCrop = function () {
+  if (HOH._cropTimers) { HOH._cropTimers.forEach(clearTimeout); HOH._cropTimers = null; }
+};
+
+HOH.tryCropIconsFromCanvas = function () {
+  const st = HOH.state, k = st.gifts.length;
+  if (k < 2) return false;
+  const cv = document.querySelector('#unity-canvas') || document.querySelector('canvas');
+  if (!cv || cv.width < 320 || cv.height < 240) return false;
+
+  const W = cv.width, H = cv.height;
+  const y0 = Math.floor(H * 0.855), y1 = Math.floor(H * 0.992), bh = y1 - y0;
+  if (bh < 24) return false;
+
+  const strip = document.createElement('canvas');
+  strip.width = W; strip.height = bh;
+  const ctx = strip.getContext('2d', { willReadFrequently: true });
+  let d;
+  try {
+    ctx.drawImage(cv, 0, y0, W, bh, 0, 0, W, bh);
+    d = ctx.getImageData(0, 0, W, bh).data;
+  } catch (_) { return false; }
+
+  const avgM = (x0, x1) => {
+    let r = 0, g = 0, b = 0, c = 0;
+    for (let y = 2; y < bh - 2; y += 3) {
+      for (let x = x0; x < x1; x += 3) {
+        const o = (y * W + x) * 4;
+        r += d[o]; g += d[o + 1]; b += d[o + 2]; c++;
+      }
+    }
+    return c ? [r / c, g / c, b / c] : [0, 0, 0];
+  };
+  const lm = avgM(Math.floor(W * 0.04), Math.floor(W * 0.12));
+  const rm = avgM(Math.floor(W * 0.88), Math.floor(W * 0.96));
+  if (!(lm[0] >= lm[1] - 8 && lm[0] > 95 && rm[0] >= rm[1] - 8 && rm[0] > 95)) return false;
+
+  const ry0 = Math.floor(bh * 0.38), ry1 = Math.floor(bh * 0.92), rCnt = Math.max(1, ry1 - ry0);
+  const lx0 = Math.floor(W * 0.05), lx1 = Math.floor(W * 0.11);
+  const rx0 = Math.floor(W * 0.89), rx1 = Math.floor(W * 0.95);
+  const colD = new Float32Array(W);
+
+  for (let y = ry0; y < ry1; y++) {
+    let br = 0, bg = 0, bb = 0, bc = 0;
+    for (let x = lx0; x < lx1; x += 2) { const o = (y * W + x) * 4; br += d[o]; bg += d[o + 1]; bb += d[o + 2]; bc++; }
+    for (let x = rx0; x < rx1; x += 2) { const o = (y * W + x) * 4; br += d[o]; bg += d[o + 1]; bb += d[o + 2]; bc++; }
+    br /= bc; bg /= bc; bb /= bc;
+    for (let x = 0; x < W; x++) {
+      const o = (y * W + x) * 4;
+      colD[x] += Math.hypot(d[o] - br, d[o + 1] - bg, d[o + 2] - bb);
+    }
+  }
+  let nMax = 0;
+  for (let x = 0; x < W; x++) {
+    colD[x] /= rCnt;
+    if (((x >= lx0 && x < lx1) || (x >= rx0 && x < rx1)) && colD[x] > nMax) nMax = colD[x];
+  }
+  const thr = Math.max(14, nMax + 7);
+  let tx0 = -1, tx1 = -1;
+  for (let x = Math.floor(W * 0.13); x < Math.floor(W * 0.87); x++) {
+    if ((colD[x - 2] + colD[x - 1] + colD[x] + colD[x + 1] + colD[x + 2]) / 5 > thr) {
+      if (tx0 < 0) tx0 = x;
+      tx1 = x;
+    }
+  }
+  const tw = tx1 - tx0;
+  if (tx0 < 0 || tw < 40 || tw / k / H < 0.055 || tw / k / H > 0.155) return false;
+
+  const pad = tw * (k >= 5 ? 0.022 : 0.032), inW = tw - 2 * pad;
+  const iy0 = Math.floor(H * 0.870), iy1 = Math.floor(H * 0.941), ih = iy1 - iy0;
+  const cyOff = 0.5 * (iy0 + iy1) - y0;
+  const sz = Math.max(20, Math.round(Math.min(ih * 1.04, (inW / k) * 0.92)));
+
+  const ic = document.createElement('canvas');
+  ic.width = 64; ic.height = 64;
+  const iCtx = ic.getContext('2d', { willReadFrequently: true });
+  const out = {};
+
+  for (let i = 0; i < k; i++) {
+    const cx = tx0 + pad + (i + 0.5) * (inW / k);
+    const bx = Math.max(0, Math.min(W - sz, Math.round(cx - sz / 2)));
+    const by = Math.max(0, Math.min(bh - sz, Math.round(cyOff - sz / 2)));
+    iCtx.clearRect(0, 0, 64, 64);
+    iCtx.drawImage(strip, bx, by, sz, sz, 0, 0, 64, 64);
+    const id = iCtx.getImageData(8, 8, 48, 48).data;
+    let s1 = 0, s2 = 0, n = id.length / 4;
+    for (let p = 0; p < id.length; p += 4) {
+      const l = 0.299 * id[p] + 0.587 * id[p + 1] + 0.114 * id[p + 2];
+      s1 += l; s2 += l * l;
+    }
+    if (Math.sqrt(Math.max(0, s2 / n - (s1 / n) * (s1 / n))) < 18) return false;
+    out[i] = ic.toDataURL('image/png');
+  }
+  st.croppedIcons = out;
+  HOH.renderPanel();
+  return true;
+};
+
+HOH.scheduleCanvasIconCrop = function (gameId) {
+  HOH.cancelCanvasIconCrop();
+  HOH._cropTimers = [200, 500, 950, 1600, 2600, 4000].map((ms) => setTimeout(() => {
+    if (HOH.state.gameId !== gameId || !HOH.state.gifts.length) return;
+    if (Object.keys(HOH.state.croppedIcons).length === HOH.state.gifts.length) return;
+    if (HOH.tryCropIconsFromCanvas()) HOH.cancelCanvasIconCrop();
+  }, ms));
+};
+
+HOH.alignToCanvas = function (root) {
+  if (!root) return;
+  const cv = document.querySelector('#unity-canvas') || document.querySelector('canvas');
+  const r = cv ? cv.getBoundingClientRect() : null;
+  if (r && r.width > 320) {
+    const ratio = (HOH.state.pirateCount || 5) * 0.167;
+    const targetW = Math.round(Math.min(r.width * Math.min(0.94, Math.max(0.55, ratio)), window.innerWidth - 16));
+    root.style.width = Math.max(460, targetW) + 'px';
+  }
+  if (typeof HOH.prefs.pos.top === 'number' && typeof HOH.prefs.pos.left === 'number') {
+    root.style.transform = 'none';
+    root.style.top = Math.max(4, Math.min(window.innerHeight - 48, HOH.prefs.pos.top)) + 'px';
+    root.style.left = Math.max(4, Math.min(window.innerWidth - 140, HOH.prefs.pos.left)) + 'px';
+  } else if (r && r.width > 320) {
+    root.style.transform = 'translateX(-50%)';
+    root.style.left = Math.round(r.left + r.width / 2) + 'px';
+    root.style.top = Math.round(Math.max(8, r.top + r.height * 0.052)) + 'px';
+  } else {
+    root.style.transform = 'translateX(-50%)';
+    root.style.left = '50%';
+    root.style.top = '48px';
+  }
 };
 
 HOH.mountPanel = function () {
@@ -1287,15 +1425,8 @@ HOH.mountPanel = function () {
 
   const root = document.createElement('div');
   root.id = 'pmhoh-root';
-  const top = typeof HOH.prefs.pos.top === 'number' ? HOH.prefs.pos.top : 44;
-  root.style.top = Math.max(4, Math.min(window.innerHeight - 50, top)) + 'px';
-  if (typeof HOH.prefs.pos.left === 'number') {
-    root.style.left = Math.max(4, Math.min(window.innerWidth - 160, HOH.prefs.pos.left)) + 'px';
-  } else {
-    root.style.left = '50%';
-    root.style.transform = 'translateX(-50%)';
-  }
   document.body.appendChild(root);
+  HOH.alignToCanvas(root);
 
   let drag = null;
   root.addEventListener('mousedown', (ev) => {
@@ -1310,17 +1441,14 @@ HOH.mountPanel = function () {
     if (!drag) return;
     const l = Math.max(4, Math.min(window.innerWidth - 120, ev.clientX - drag.dx));
     const t = Math.max(4, Math.min(window.innerHeight - 40, ev.clientY - drag.dy));
-    root.style.left = l + 'px';
-    root.style.top = t + 'px';
+    root.style.left = l + 'px'; root.style.top = t + 'px';
     HOH.prefs.pos = { top: Math.round(t), left: Math.round(l) };
   });
   window.addEventListener('mouseup', () => { if (drag) { drag = null; HOH.savePrefs(); } });
+  window.addEventListener('resize', () => HOH.alignToCanvas(root));
   if (window.matchMedia) {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     if (mq.addEventListener) mq.addEventListener('change', () => HOH.renderPanel());
-  }
-  if (typeof HOH.solveNegotiation === 'function' && HOH.state.gifts.length > 0 && !HOH.state.solution) {
-    HOH.state.solution = HOH.solveNegotiation();
   }
   HOH.onUpdate = HOH.renderPanel;
   HOH.renderPanel();
@@ -1331,9 +1459,11 @@ HOH.renderPanel = function () {
   const root = document.getElementById('pmhoh-root');
   if (!root) return;
   const st = HOH.state;
+  if (st.gifts.length > 0 && !st.solution && typeof HOH.solveNegotiation === 'function') {
+    st.solution = HOH.solveNegotiation();
+  }
   const sol = st.solution;
 
-  // Mimo aktivní vyjednávání je okno 100% skryté (nic nepřekáží ve městě ani na mapě)
   if (st.gifts.length === 0 || st.panelHidden) {
     root.style.display = 'none';
     root.innerHTML = '';
@@ -1341,6 +1471,7 @@ HOH.renderPanel = function () {
   }
 
   root.style.display = '';
+  HOH.alignToCanvas(root);
   const isCompact = Boolean(HOH.prefs.minimized);
   root.className = HOH.resolveThemeClass() + (isCompact ? ' pmh-compact' : '');
   root.style.setProperty('--cols', String(st.pirateCount || 5));
@@ -1350,9 +1481,8 @@ HOH.renderPanel = function () {
   const hdrRight = (sol && sol.status === 'won') ? 'Vyřešeno 100%' : `Šance: ${probStr} - Kolo ${roundNow}/${st.maxTurns}`;
 
   if (isCompact) {
-    const lbl = `Tabulka Vyjednávání • ${hdrRight}`;
     root.innerHTML =
-      `<div class="pmh-hdr"><div style="display:flex;align-items:center;gap:7px">${HOH_ICON_3D_SVG}<b>${lbl}</b></div>` +
+      `<div class="pmh-hdr"><div style="display:flex;align-items:center;gap:7px">${HOH_ICON_3D_SVG}<b>Tabulka Vyjednávání • ${hdrRight}</b></div>` +
       `<div style="display:flex;gap:4px"><button class="pmh-b" data-act="unhide" title="Rozbalit">▼</button>` +
       `<button class="pmh-b" data-act="hide" title="Schovat (Alt+H)">✖</button></div></div>`;
     HOH.bindPanelEvents(root);
@@ -1365,8 +1495,7 @@ HOH.renderPanel = function () {
     const dead = (sol && sol.deadGifts && sol.deadGifts.has(gIdx)) ? ' dead' : '';
     const stk = HOH.getKnownStock(g);
     const cap = HOH.getManualCap(g);
-    const stkLbl = stk !== null ? HOH.formatStock(stk) : ('-' + HOH.formatStock(g.unitCost));
-    return `<div class="pmh-gi${sav}${dead}" draggable="true" data-gidx="${gIdx}" title="${g.tooltip} • Cena tahu: ${g.unitCost.toLocaleString('cs-CZ')} (klik = šetřit, přetažení = pořadí)"><span class="pmh-gn">${gIdx + 1}.</span><span class="pmh-gc" data-cap="${gIdx}" title="Max kusů v 1 tahu">${cap === null ? '∞' : ('≤' + cap)}</span>${HOH.renderGiftSvg(g.iconType, g.color, 28)}<span class="pmh-gs">${stkLbl}</span></div>`;
+    return `<div class="pmh-gi${sav}${dead}" draggable="true" data-gidx="${gIdx}" title="${g.tooltip} • Cena za tah: ${g.unitCost.toLocaleString('cs-CZ')} (klik = šetřit, přetažení = pořadí)"><span class="pmh-gn">${gIdx + 1}.</span><span class="pmh-gc" data-cap="${gIdx}" title="Max kusů v 1 tahu">${cap === null ? '∞' : ('≤' + cap)}</span>${HOH.renderGiftVisual(g, 30)}<span class="pmh-gs">${HOH.formatStock(stk)}</span></div>`;
   }).join('');
 
   const k = st.gifts.length;
@@ -1378,13 +1507,18 @@ HOH.renderPanel = function () {
     const isSure = !isOk && sol && sol.certainAt[pIdx];
     const pillCls = isOk ? 'pmh-pill ok' : (isSure ? 'pmh-pill sure' : 'pmh-pill');
     const dots = Array.from({ length: k }, (__, d) => `<span class="pmh-dot${d === gIdx ? ' on' : ''}"></span>`).join('');
-    return `<div class="pmh-cell" title="${g.tooltip}"><div style="display:flex;align-items:center;gap:6px">${HOH.renderGiftSvg(g.iconType, g.color, 34)}<span class="${pillCls}">${isOk ? '✓' : (gIdx + 1) + '.'}</span></div><div>${dots}</div><div style="font-weight:700;font-size:10.5px">${isOk ? 'Hotovo' : g.unitCost.toLocaleString('cs-CZ')}</div></div>`;
+    return `<div class="pmh-cell" title="${g.tooltip}"><div style="display:flex;align-items:center;gap:6px">${HOH.renderGiftVisual(g, 36)}<span class="${pillCls}">${isOk ? '✓' : (gIdx + 1) + '.'}</span></div><div>${dots}</div><div style="font-weight:700;font-size:10.5px">${isOk ? 'Hotovo' : g.unitCost.toLocaleString('cs-CZ')}</div></div>`;
   }).join('');
+
+  let pirateQuick = '';
+  if (!st.pirateCountLocked && st.turns.length === 0) {
+    const pb = [3, 4, 5, 6].map((c) => `<button class="pmh-b" data-act="set-p" data-val="${c}"${st.pirateCount === c ? ' style="background:#b45309;color:#fff"' : ''}>${c}</button>`).join(' ');
+    pirateQuick = `<span style="font-size:11px">Postav: ${pb}</span>`;
+  }
 
   let extra = '';
   if (st.settingsOpen) {
-    const pBtns = [3, 4, 5, 6].map((c) => `<button class="pmh-b" data-act="set-p" data-val="${c}"${st.pirateCount === c ? ' style="background:#b45309;color:#fff"' : ''}>${c}</button>`).join(' ');
-    extra += `<div class="pmh-set" style="font-size:11px"><span>Postav před 1. tahem: ${pBtns}</span><span><button class="pmh-b" data-act="rst">Výchozí pořadí</button> <button class="pmh-b" data-act="t-man">Ruční zadání</button></span></div>`;
+    extra += `<div class="pmh-set" style="font-size:11px"><span><button class="pmh-b" data-act="center">Vycentrovat nad postavy</button> <button class="pmh-b" data-act="recrop">📷 Načíst ikony z lišty</button></span><span><button class="pmh-b" data-act="rst">Výchozí pořadí</button> <button class="pmh-b" data-act="t-man">Ruční zadání</button></span></div>`;
   }
 
   if (st.mode === 'manual' || st.manualOpen) {
@@ -1404,11 +1538,11 @@ HOH.renderPanel = function () {
 
   root.innerHTML =
     `<div class="pmh-hdr"><div style="display:flex;align-items:center;gap:8px">${HOH_ICON_3D_SVG}<b style="font-size:13px">Tabulka Vyjednávání</b><span style="font-size:11px;opacity:.85">${st.encounterInfo || ''}</span></div>` +
-    `<div style="display:flex;gap:4px"><button class="pmh-b" data-act="theme" title="Motiv Auto / Den / Noc">${thLbl}</button><button class="pmh-b" data-act="set" title="Nastavení">⚙</button><button class="pmh-b" data-act="min" title="Sbalit na lištu">▲</button><button class="pmh-b" data-act="hide" title="Schovat okno (Alt+H)">✖</button></div></div>` +
-    `<div class="pmh-opts"><label class="pmh-chk"><input type="checkbox" data-chk="curr"${HOH.prefs.saveCurrentGoods ? ' checked' : ''}/> Šetřit současné zboží?</label><label class="pmh-chk"><input type="checkbox" data-chk="rare"${HOH.prefs.saveRare ? ' checked' : ''}/> Šetřit vzácné (výzkum / tech.)?</label><span style="color:#fbbf24">${hdrRight}</span></div>` +
+    `<div style="display:flex;gap:4px"><button class="pmh-b" data-act="recrop" title="Znovu vyříznout ikony z dolní lišty">📷</button><button class="pmh-b" data-act="theme" title="Motiv Auto / Den / Noc">${thLbl}</button><button class="pmh-b" data-act="set" title="Nastavení">⚙</button><button class="pmh-b" data-act="min" title="Sbalit na lištu">▲</button><button class="pmh-b" data-act="hide" title="Schovat okno (Alt+H)">✖</button></div></div>` +
+    `<div class="pmh-opts"><label class="pmh-chk"><input type="checkbox" data-chk="curr"${HOH.prefs.saveCurrentGoods ? ' checked' : ''}/> Šetřit současné zboží?</label><label class="pmh-chk"><input type="checkbox" data-chk="rare"${HOH.prefs.saveRare ? ' checked' : ''}/> Šetřit vzácné?</label>${pirateQuick}<span style="color:#fbbf24">${hdrRight}</span></div>` +
     extra +
     `<div class="pmh-sb"><span style="font-size:11px;color:var(--m);white-space:nowrap">Ø Množství</span>${stockItems}</div>` +
-    `<div class="pmh-hint">Číslo <b>1. až ${k}.</b> i žlutá tečka ukazují pozici ikony v dolní liště hry zleva • Přetažením ikon výše změníš pořadí • <b>Alt+H</b> skryje/zobrazí</div>` +
+    `<div class="pmh-hint">Číslo <b>1. až ${k}.</b> i žlutá tečka odpovídají pořadí v dolní liště hry zleva • Klik = šetřit • Přetažení = změna pořadí • <b>Alt+H</b> skryje</div>` +
     warn +
     `<div class="pmh-gh">${hdrCols}</div><div class="pmh-gr">${moveCols}</div>` +
     `<div class="pmh-ftr"><span>© 2026 Created by Pavel Mareš</span><span>Zbývá kombinací: ${sol ? sol.remainingCount.toLocaleString('cs-CZ') : '—'}</span></div>`;
@@ -1427,8 +1561,9 @@ HOH.bindPanelEvents = function (root) {
       else if (a === 'hide') {
         if (st.mode === 'manual' && typeof HOH.clearActiveNegotiation === 'function') HOH.clearActiveNegotiation();
         else { st.panelHidden = true; HOH.renderPanel(); }
-      }
-      else if (a === 'set') { st.settingsOpen = !st.settingsOpen; HOH.renderPanel(); }
+      } else if (a === 'set') { st.settingsOpen = !st.settingsOpen; HOH.renderPanel(); }
+      else if (a === 'center') { HOH.prefs.pos = { top: null, left: null }; HOH.savePrefs(); HOH.renderPanel(); }
+      else if (a === 'recrop') { st.croppedIcons = {}; if (!HOH.tryCropIconsFromCanvas()) HOH.renderPanel(); }
       else if (a === 'theme') {
         const o = ['auto', 'light', 'dark'];
         HOH.prefs.theme = o[(o.indexOf(HOH.prefs.theme) + 1) % 3];
@@ -1517,7 +1652,7 @@ if (!window.__pmHohKeyBound) {
       HOH.renderPanel();
     } else {
       st.manualOpen = true;
-      HOH.initManualGame(HOH.prefs.defaultPirates, 7);
+      HOH.initManualGame(HOH.prefs.defaultPirates, 5);
     }
   });
 }

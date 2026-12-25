@@ -1,7 +1,24 @@
 // STAVITEL_JS_APP: PmHoh
 // STAVITEL_JS_OUT: pm-hoh.js
 
-const HOH_STORAGE_KEY = 'pm_hoh_prefs_v2';
+// Zapnutí preserveDrawingBuffer na WebGL plátně Unity hned při document_start,
+// abychom mohli vyřezávat skutečné ikony surovin přímo z dolní lišty hry.
+(function hohPatchWebGLBuffer() {
+  try {
+    if (!window.HTMLCanvasElement || HTMLCanvasElement.prototype.__pmHohCtxPatched) return;
+    const origGetContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, attrs) {
+      if (typeof type === 'string' && type.indexOf('webgl') !== -1) {
+        attrs = Object.assign({}, attrs || {}, { preserveDrawingBuffer: true });
+      }
+      return origGetContext.call(this, type, attrs);
+    };
+    HTMLCanvasElement.prototype.__pmHohCtxPatched = true;
+  } catch (_) {}
+})();
+
+const HOH_STORAGE_KEY = 'pm_hoh_prefs_v3';
+const HOH_LEARNED_MAP_KEY = 'pm_hoh_learned_gifts_v1';
 
 const HOH_ERA_ORDER = [
   'age.StoneAge', 'age.BronzeAge', 'age.MinoanEra', 'age.ClassicGreece',
@@ -10,65 +27,32 @@ const HOH_ERA_ORDER = [
   'age.EarlyGothicEra', 'age.LateGothicEra'
 ];
 
-const HOH_RESOURCE_META = {
-  'resource.coins': ['Mince', 'coin', '#eab308', 0],
-  'resource.food': ['Jídlo', 'food', '#84cc16', 0],
-  'resource.research_points': ['Výzkumné body', 'flask', '#38bdf8', 1],
-  'resource.premium': ['Drahokamy', 'gem', '#a855f7', 1],
-  'resource.gems': ['Drahokamy', 'gem', '#a855f7', 1],
-  'resource.petroglyph': ['Petroglyf', 'vase', '#14b8a6', 1],
-  'resource.minoan_frescoes': ['Mínojské fresky', 'vase', '#14b8a6', 1],
-  'resource.greek_lyre': ['Řecká lyra', 'vase', '#14b8a6', 1],
-  'resource.etruscan_bronze_mirror': ['Bronzové zrcadlo', 'vase', '#14b8a6', 1],
-  'resource.roman_cameo_ring': ['Kamejový prsten', 'vase', '#14b8a6', 1],
-  'resource.byzantine_ewer': ['Byzantský džbán', 'vase', '#14b8a6', 1],
-  'resource.frankish_fibula': ['Franská spona', 'vase', '#14b8a6', 1],
-  'resource.medieval_tapestry': ['Tapiserie', 'vase', '#14b8a6', 1],
-  'resource.iberian_torc_necklace': ['Iberský náhrdelník', 'vase', '#14b8a6', 1],
-  'resource.arabesque_wood_carving': ['Dřevořezba', 'vase', '#14b8a6', 1],
-  'resource.cloisonne_enamel': ['Smaltovaná váza', 'vase', '#14b8a6', 1],
-  'resource.pepper': ['Pepř', 'good', '#f97316', 0],
-  'resource.linen_shirt': ['Lněná košile', 'good', '#e2e8f0', 0],
-  'resource.iron_pendant': ['Železný přívěsek', 'locket', '#94a3b8', 0],
-  'resource.bronze_bracelet': ['Bronzový náramek', 'locket', '#d97706', 0],
-  'resource.wool': ['Vlna', 'good', '#f8fafc', 0],
-  'resource.alabaster_idol': ['Alabastrová soška', 'goblet', '#cbd5e1', 0],
-  'resource.gold_laurel': ['Zlatý vavřín', 'locket', '#facc15', 0],
-  'resource.stone_tablet': ['Kamenná deska', 'glass', '#94a3b8', 0],
-  'resource.silver_ring': ['Stříbrný prsten', 'locket', '#e2e8f0', 0],
-  'resource.tunic': ['Tunika', 'good', '#fb923c', 0],
-  'resource.column': ['Sloup', 'goblet', '#cbd5e1', 0],
-  'resource.cartwheel': ['Kolo vozu', 'good', '#b45309', 0],
-  'resource.toga': ['Tóga', 'good', '#f87171', 0],
-  'resource.marble_bust': ['Mramorová busta', 'goblet', '#e2e8f0', 0],
-  'resource.cape': ['Plášť', 'good', '#ef4444', 0],
-  'resource.mosaic': ['Mozaika', 'glass', '#38bdf8', 0],
-  'resource.goblet': ['Pohár', 'goblet', '#84cc16', 0],
-  'resource.planks': ['Prkna', 'glass', '#d97706', 0],
-  'resource.parchment': ['Pergamen', 'glass', '#fde68a', 0],
-  'resource.ink': ['Inkoust', 'retort', '#6366f1', 0],
-  'resource.salt': ['Sůl', 'good', '#f1f5f9', 0],
-  'resource.door': ['Dveře', 'glass', '#b45309', 0],
-  'resource.barrel': ['Sud', 'retort', '#d97706', 0],
-  'resource.herbs': ['Byliny', 'food', '#22c55e', 0],
-  'resource.manuscript': ['Rukopis', 'glass', '#fcd34d', 0],
-  'resource.wardrobe': ['Skříň', 'glass', '#92400e', 0],
-  'resource.saffron': ['Šafrán', 'good', '#f97316', 0],
-  'resource.wax_seal': ['Vosková pečeť', 'locket', '#dc2626', 0],
-  'resource.tome': ['Svazek', 'glass', '#a855f7', 0],
-  'resource.chili': ['Chilli', 'food', '#ef4444', 0],
-  'resource.secretary': ['Sekretář', 'glass', '#b45309', 0],
-  'resource.cinnamon': ['Skořice', 'good', '#ea580c', 0],
-  'resource.grimoire': ['Grimoár', 'glass', '#8b5cf6', 0],
-  'resource.illuminated_locket': ['Iluminovaný medailon', 'locket', '#f59e0b', 0],
-  'resource.retort': ['Křivule (kotlík)', 'retort', '#d97706', 0],
-  'resource.lead_glass': ['Olovnaté sklo', 'glass', '#cbd5e1', 0]
+const HOH_RESOURCE_LABELS = {
+  'resource.coins': ['Mince', '#eab308', 0],
+  'resource.food': ['Jídlo', '#84cc16', 0],
+  'resource.research_points': ['Výzkumné body', '#38bdf8', 1],
+  'resource.premium': ['Drahokamy', '#a855f7', 1],
+  'resource.gems': ['Drahokamy', '#a855f7', 1],
+  'resource.petroglyph': ['Petroglyf', '#14b8a6', 1],
+  'resource.minoan_frescoes': ['Mínojské fresky', '#14b8a6', 1],
+  'resource.greek_lyre': ['Řecká lyra', '#14b8a6', 1],
+  'resource.etruscan_bronze_mirror': ['Bronzové zrcadlo', '#14b8a6', 1],
+  'resource.roman_cameo_ring': ['Kamejový prsten', '#14b8a6', 1],
+  'resource.byzantine_ewer': ['Byzantský džbán', '#14b8a6', 1],
+  'resource.frankish_fibula': ['Franská spona', '#14b8a6', 1],
+  'resource.medieval_tapestry': ['Tapiserie', '#14b8a6', 1],
+  'resource.iberian_torc_necklace': ['Iberský náhrdelník', '#14b8a6', 1],
+  'resource.arabesque_wood_carving': ['Dřevořezba', '#14b8a6', 1],
+  'resource.cloisonne_enamel': ['Smaltovaná váza', '#14b8a6', 1],
+  'resource.illuminated_locket': ['Iluminovaný medailon', '#f59e0b', 0],
+  'resource.retort': ['Křivule (kotlík)', '#d97706', 0],
+  'resource.lead_glass': ['Olovnaté sklo', '#94a3b8', 0]
 };
 
 function hohLoadPrefs() {
   const def = {
     theme: 'auto',
-    pos: { top: 44, left: null },
+    pos: { top: null, left: null },
     minimized: false,
     defaultPirates: 5,
     saveCurrentGoods: false,
@@ -96,9 +80,19 @@ function hohLoadPrefs() {
   }
 }
 
+function hohLoadLearnedMap() {
+  try {
+    const m = JSON.parse(localStorage.getItem(HOH_LEARNED_MAP_KEY) || 'null');
+    return (m && typeof m === 'object') ? m : {};
+  } catch (_) {
+    return {};
+  }
+}
+
 const HOH = {
-  version: '1.1.0',
+  version: '1.2.0',
   prefs: hohLoadPrefs(),
+  learnedGifts: hohLoadLearnedMap(),
   state: {
     mode: 'auto',
     panelHidden: false,
@@ -108,6 +102,7 @@ const HOH = {
     athAge: '',
     playerGoods: [],
     inventory: {},
+    croppedIcons: {},
     gameId: '',
     encounterInfo: '',
     pirateCount: 5,
@@ -130,6 +125,19 @@ HOH.savePrefs = function () {
   try { localStorage.setItem(HOH_STORAGE_KEY, JSON.stringify(HOH.prefs)); } catch (_) {}
 };
 
+HOH.saveLearnedGifts = function () {
+  try { localStorage.setItem(HOH_LEARNED_MAP_KEY, JSON.stringify(HOH.learnedGifts)); } catch (_) {}
+};
+
+HOH.learnGiftResource = function (giftId, resKey) {
+  if (!giftId || !resKey) return;
+  const k = HOH.getEffectiveEra() + '::' + giftId;
+  if (HOH.learnedGifts[k] !== resKey) {
+    HOH.learnedGifts[k] = resKey;
+    HOH.saveLearnedGifts();
+  }
+};
+
 HOH.notify = function () {
   if (typeof HOH.solveNegotiation === 'function') HOH.state.solution = HOH.solveNegotiation();
   if (typeof HOH.onUpdate === 'function') HOH.onUpdate();
@@ -144,17 +152,23 @@ HOH.getEraIndex = function (ageKey) {
   return idx >= 0 ? idx : (HOH_ERA_ORDER.length - 1);
 };
 
-HOH.resolvePlayerGoodKey = function (eraOffset, goodSlot) {
+HOH.resolvePlayerGoodKey = function (eraOffset, goodSlot, giftId) {
+  const era = HOH.getEffectiveEra();
+  if (giftId) {
+    const learned = HOH.learnedGifts[era + '::' + giftId];
+    if (learned) return learned;
+  }
   if (!goodSlot || goodSlot < 1 || goodSlot > 3) return '';
-  const targetIdx = HOH.getEraIndex(HOH.getEffectiveEra()) + (eraOffset || 0);
+  const targetIdx = HOH.getEraIndex(era) + (eraOffset || 0);
   if (targetIdx < 1) return 'resource.food';
-  const arrIdx = (targetIdx - 1) * 3 + (goodSlot - 1);
-  return (arrIdx >= 0 && arrIdx < HOH.state.playerGoods.length) ? HOH.state.playerGoods[arrIdx] : '';
+  if (era === 'age.LateGothicEra' && eraOffset === -1 && HOH.state.playerGoods.length === 36) {
+    return HOH.state.playerGoods[33 + (goodSlot - 1)] || '';
+  }
+  return '';
 };
 
 HOH.getGiftPrefKey = function (gift) {
   if (!gift) return '';
-  if (gift.resourceKey && gift.resourceKey !== 'resource.food') return gift.resourceKey;
   return gift.cleanId || gift.giftId || ('slot_' + gift.index);
 };
 
@@ -190,9 +204,15 @@ HOH.cycleGiftCap = function (gift) {
 };
 
 HOH.getKnownStock = function (gift) {
-  if (!gift || !gift.resourceKey) return null;
-  return Object.prototype.hasOwnProperty.call(HOH.state.inventory, gift.resourceKey)
-    ? HOH.state.inventory[gift.resourceKey]
+  if (!gift) return null;
+  let rk = gift.resourceKey;
+  if (!rk && gift.giftId) {
+    rk = HOH.learnedGifts[HOH.getEffectiveEra() + '::' + gift.giftId] || '';
+    if (rk) gift.resourceKey = rk;
+  }
+  if (!rk) return null;
+  return Object.prototype.hasOwnProperty.call(HOH.state.inventory, rk)
+    ? HOH.state.inventory[rk]
     : null;
 };
 
@@ -207,13 +227,18 @@ HOH.getEffectiveCap = function (gift, pirateCount) {
   return pirateCount;
 };
 
+// Výchozí priorita pro 1. tah jede vždy 1., 2., 3. ... zleva doprava podle lišty ve hře
 HOH.getOrderedGiftIndices = function (gifts) {
   return gifts
     .map((g, idx) => {
       const cPos = HOH.prefs.customOrder.indexOf(HOH.getGiftPrefKey(g));
-      return { idx, saved: HOH.isGiftSaved(g), cPos: cPos >= 0 ? cPos : 999, prio: g.basePriority };
+      return { idx, saved: HOH.isGiftSaved(g), cPos: cPos >= 0 ? cPos : 999 };
     })
-    .sort((a, b) => (a.saved !== b.saved ? (a.saved ? 1 : -1) : (a.cPos !== b.cPos ? a.cPos - b.cPos : a.prio - b.prio)))
+    .sort((a, b) => {
+      if (a.saved !== b.saved) return a.saved ? 1 : -1;
+      if (a.cPos !== b.cPos) return a.cPos - b.cPos;
+      return a.idx - b.idx;
+    })
     .map((x) => x.idx);
 };
 
@@ -238,78 +263,54 @@ HOH.describeGift = function (giftId, resourceKey, goodSlot, eraOffset, index) {
   const isPrevGood = /Good_\d+_Previous/i.test(cleanId) || (goodSlot > 0 && eraOffset < 0);
   const isTech = /TechMaterial/i.test(cleanId);
   const isRp = /ResearchPoints/i.test(cleanId) || resourceKey === 'resource.research_points';
-  const slotPos = (index + 1) + '. v dolní liště';
+  const slotPos = (index + 1) + '. pozice zleva v dolní liště';
+  const slotColors = ['#eab308', '#d97706', '#94a3b8', '#22c55e', '#f59e0b', '#38bdf8', '#14b8a6', '#a855f7', '#f43f5e', '#84cc16'];
 
-  if (resourceKey && HOH_RESOURCE_META[resourceKey]) {
-    const [name, iconType, color, rareFlag] = HOH_RESOURCE_META[resourceKey];
-    const isRare = Boolean(rareFlag) || isTech || isRp;
-    const basePriority = (resourceKey === 'resource.coins' || resourceKey === 'resource.food')
-      ? (5 + index)
-      : (isCurrentGood ? (40 + index) : (isRare ? (85 + index) : (20 + index)));
-    return { cleanId, tooltip: name + ' (' + slotPos + ')', iconType, color, isCurrentGood, isRare, basePriority };
-  }
-  if (isCurrentGood) {
-    const gIdx = Math.max(0, (goodSlot || 1) - 1);
+  if (resourceKey && HOH_RESOURCE_LABELS[resourceKey]) {
+    const [name, color, rareFlag] = HOH_RESOURCE_LABELS[resourceKey];
     return {
       cleanId,
-      tooltip: 'Současné zboží (' + slotPos + ')',
-      iconType: ['goblet', 'locket', 'retort', 'glass'][gIdx % 4],
-      color: ['#84cc16', '#22c55e', '#10b981', '#a855f7'][gIdx % 4],
-      isCurrentGood: true,
-      isRare: false,
-      basePriority: 40 + index
+      tooltip: name + ' (' + slotPos + ')',
+      color,
+      isCurrentGood,
+      isRare: Boolean(rareFlag) || isTech || isRp,
+      basePriority: index
     };
   }
-  if (isPrevGood) {
-    const gIdx = Math.max(0, (goodSlot || 1) - 1);
-    return {
-      cleanId,
-      tooltip: 'Předchozí zboží (' + slotPos + ')',
-      iconType: ['locket', 'retort', 'glass'][gIdx % 3],
-      color: ['#f59e0b', '#fb923c', '#cbd5e1'][gIdx % 3],
-      isCurrentGood: false,
-      isRare: false,
-      basePriority: 18 + index
-    };
-  }
-  if (isTech || isRp) {
-    return {
-      cleanId,
-      tooltip: (isRp ? 'Výzkumné body' : 'Tech. surovina') + ' (' + slotPos + ')',
-      iconType: isRp ? 'flask' : 'vase',
-      color: isRp ? '#38bdf8' : '#14b8a6',
-      isCurrentGood: false,
-      isRare: true,
-      basePriority: 85 + index
-    };
-  }
+
+  let label = (index + 1) + '. surovina';
+  if (/Coins/i.test(cleanId)) label = 'Mince';
+  else if (/Food/i.test(cleanId)) label = 'Jídlo';
+  else if (isRp) label = 'Výzkumné body';
+  else if (isTech) label = 'Technologická surovina';
+  else if (isCurrentGood) label = 'Zboží současné doby';
+  else if (isPrevGood) label = 'Zboží předchozí doby';
+
   return {
     cleanId: cleanId || ('slot_' + (index + 1)),
-    tooltip: slotPos,
-    iconType: index === 0 ? 'coin' : 'good',
-    color: ['#eab308', '#f59e0b', '#fb923c', '#84cc16', '#cbd5e1', '#38bdf8', '#14b8a6', '#a855f7'][index % 8],
-    isCurrentGood: false,
-    isRare: false,
-    basePriority: 25 + index
+    tooltip: label + ' (' + slotPos + ')',
+    color: isRp ? '#38bdf8' : (isTech ? '#14b8a6' : slotColors[index % slotColors.length]),
+    isCurrentGood,
+    isRare: isTech || isRp,
+    basePriority: index
   };
 };
 
 HOH.initManualGame = function (pirateCount, giftCount) {
   const pCount = Math.max(2, Math.min(6, Number(pirateCount) || 5));
-  const gCount = Math.max(2, Math.min(10, Number(giftCount) || 7));
-  const icons = ['coin', 'locket', 'retort', 'goblet', 'glass', 'flask', 'vase', 'good', 'gem', 'food'];
-  const palette = ['#eab308', '#f59e0b', '#d97706', '#84cc16', '#cbd5e1', '#38bdf8', '#14b8a6', '#a855f7', '#f43f5e', '#22c55e'];
+  const gCount = Math.max(2, Math.min(10, Number(giftCount) || 5));
+  const palette = ['#eab308', '#d97706', '#94a3b8', '#22c55e', '#f59e0b', '#38bdf8', '#14b8a6', '#a855f7', '#f43f5e', '#84cc16'];
+  HOH.state.croppedIcons = {};
   HOH.state.gifts = Array.from({ length: gCount }, (_, i) => ({
     index: i,
     giftId: 'manual_slot_' + (i + 1),
     cleanId: 'manual_slot_' + (i + 1),
     resourceKey: '',
-    tooltip: (i + 1) + '. surovina v dolní liště',
-    iconType: icons[i % icons.length],
+    tooltip: (i + 1) + '. surovina zleva v dolní liště',
     color: palette[i % palette.length],
     isCurrentGood: false,
     isRare: false,
-    basePriority: 10 + i,
+    basePriority: i,
     unitCost: 1
   }));
   HOH.state.mode = 'manual';

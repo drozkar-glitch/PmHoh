@@ -15,15 +15,15 @@ const HOH_STYLES = `
 .pmh-opts,.pmh-set{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:5px 12px;background:rgba(0,0,0,.25);border-bottom:1px solid rgba(255,255,255,.08)}
 .pmh-opts{font-weight:700}
 .pmh-chk{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
-.pmh-sb{display:flex;align-items:center;gap:10px;padding:6px 12px 4px;background:var(--bg2);overflow-x:auto}
-.pmh-gi{display:flex;flex-direction:column;align-items:center;min-width:58px;padding:4px 5px 3px;border-radius:7px;border:1px solid rgba(255,255,255,.08);cursor:grab;position:relative}
+.pmh-sb{display:flex;align-items:center;gap:10px;padding:6px 12px 5px;background:var(--bg2);overflow-x:auto}
+.pmh-gi{display:flex;flex-direction:column;align-items:center;min-width:60px;padding:12px 6px 4px;border-radius:7px;border:1px solid rgba(255,255,255,.08);cursor:grab;position:relative}
 .pmh-gi:hover{border-color:var(--a);background:rgba(245,158,11,.1)}
 .pmh-gi.sav{border-color:#ef4444;background:rgba(239,68,68,.14)}
 .pmh-gi.dead{opacity:.32;filter:grayscale(.85)}
 .pmh-gn{position:absolute;top:2px;left:4px;font:800 10px/1 system-ui;color:var(--m)}
 .pmh-gc{position:absolute;top:2px;right:4px;font:700 9px/1 system-ui;color:#38bdf8;cursor:pointer}
-.pmh-gs{font:800 11px/1.2 system-ui;color:var(--g);margin-top:2px;white-space:nowrap}
-.pmh-ico{border-radius:7px;object-fit:cover;box-shadow:0 2px 5px rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.22);display:block}
+.pmh-gs{font:800 11px/1.2 system-ui;color:var(--g);margin-top:3px;white-space:nowrap}
+.pmh-ico{border-radius:4px;object-fit:contain;box-shadow:0 2px 5px rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.24);display:block}
 .pmh-numbox{display:flex;align-items:center;justify-content:center;border-radius:8px;font:900 15px/1 system-ui;color:#0f172a;box-shadow:0 2px 4px rgba(0,0,0,.45);border:1.5px solid rgba(255,255,255,.55)}
 .pmh-hint{text-align:center;font-size:10.5px;color:var(--m);padding:2px 10px 5px;background:var(--bg2);border-bottom:1px solid rgba(255,255,255,.08)}
 .pmh-gh,.pmh-gr{display:grid;grid-template-columns:repeat(var(--cols,5),1fr);text-align:center}
@@ -70,8 +70,8 @@ HOH.tryCropIconsFromCanvas = function () {
   if (!cv || cv.width < 320 || cv.height < 240) return false;
 
   const W = cv.width, H = cv.height;
-  const y0 = Math.floor(H * 0.855), y1 = Math.floor(H * 0.992), bh = y1 - y0;
-  if (bh < 24) return false;
+  const y0 = Math.floor(H * 0.72), y1 = Math.floor(H * 0.998), bh = y1 - y0;
+  if (bh < 36) return false;
 
   const strip = document.createElement('canvas');
   strip.width = W; strip.height = bh;
@@ -82,9 +82,13 @@ HOH.tryCropIconsFromCanvas = function () {
     d = ctx.getImageData(0, 0, W, bh).data;
   } catch (_) { return false; }
 
+  const hy0 = Math.floor(bh * 0.55), hy1 = Math.floor(bh * 0.95);
+  const lx0 = Math.floor(W * 0.04), lx1 = Math.floor(W * 0.11);
+  const rx0 = Math.floor(W * 0.89), rx1 = Math.floor(W * 0.96);
+
   const avgM = (x0, x1) => {
     let r = 0, g = 0, b = 0, c = 0;
-    for (let y = 2; y < bh - 2; y += 3) {
+    for (let y = hy0; y < hy1; y += 3) {
       for (let x = x0; x < x1; x += 3) {
         const o = (y * W + x) * 4;
         r += d[o]; g += d[o + 1]; b += d[o + 2]; c++;
@@ -92,20 +96,22 @@ HOH.tryCropIconsFromCanvas = function () {
     }
     return c ? [r / c, g / c, b / c] : [0, 0, 0];
   };
-  const lm = avgM(Math.floor(W * 0.04), Math.floor(W * 0.12));
-  const rm = avgM(Math.floor(W * 0.88), Math.floor(W * 0.96));
+  const lm = avgM(lx0, lx1), rm = avgM(rx0, rx1);
   if (!(lm[0] >= lm[1] - 8 && lm[0] > 95 && rm[0] >= rm[1] - 8 && rm[0] > 95)) return false;
 
-  const ry0 = Math.floor(bh * 0.38), ry1 = Math.floor(bh * 0.92), rCnt = Math.max(1, ry1 - ry0);
-  const lx0 = Math.floor(W * 0.05), lx1 = Math.floor(W * 0.11);
-  const rx0 = Math.floor(W * 0.89), rx1 = Math.floor(W * 0.95);
-  const colD = new Float32Array(W);
+  const bgR = new Float32Array(bh), bgG = new Float32Array(bh), bgB = new Float32Array(bh);
+  for (let y = 0; y < bh; y++) {
+    let r = 0, g = 0, b = 0, c = 0;
+    for (let x = lx0; x < lx1; x += 2) { const o = (y * W + x) * 4; r += d[o]; g += d[o + 1]; b += d[o + 2]; c++; }
+    for (let x = rx0; x < rx1; x += 2) { const o = (y * W + x) * 4; r += d[o]; g += d[o + 1]; b += d[o + 2]; c++; }
+    bgR[y] = r / c; bgG[y] = g / c; bgB[y] = b / c;
+  }
 
+  // 1. Vodorovné hrany podnosu "Nabídka surovin" [tx0..tx1]
+  const ry0 = Math.floor(bh * 0.72), ry1 = Math.floor(bh * 0.92), rCnt = Math.max(1, ry1 - ry0);
+  const colD = new Float32Array(W);
   for (let y = ry0; y < ry1; y++) {
-    let br = 0, bg = 0, bb = 0, bc = 0;
-    for (let x = lx0; x < lx1; x += 2) { const o = (y * W + x) * 4; br += d[o]; bg += d[o + 1]; bb += d[o + 2]; bc++; }
-    for (let x = rx0; x < rx1; x += 2) { const o = (y * W + x) * 4; br += d[o]; bg += d[o + 1]; bb += d[o + 2]; bc++; }
-    br /= bc; bg /= bc; bb /= bc;
+    const br = bgR[y], bg = bgG[y], bb = bgB[y];
     for (let x = 0; x < W; x++) {
       const o = (y * W + x) * 4;
       colD[x] += Math.hypot(d[o] - br, d[o + 1] - bg, d[o + 2] - bb);
@@ -116,21 +122,52 @@ HOH.tryCropIconsFromCanvas = function () {
     colD[x] /= rCnt;
     if (((x >= lx0 && x < lx1) || (x >= rx0 && x < rx1)) && colD[x] > nMax) nMax = colD[x];
   }
-  const thr = Math.max(14, nMax + 7);
+  const thrX = Math.max(14, nMax + 7);
   let tx0 = -1, tx1 = -1;
-  for (let x = Math.floor(W * 0.13); x < Math.floor(W * 0.87); x++) {
-    if ((colD[x - 2] + colD[x - 1] + colD[x] + colD[x + 1] + colD[x + 2]) / 5 > thr) {
+  for (let x = Math.floor(W * 0.11); x < Math.floor(W * 0.89); x++) {
+    if ((colD[x - 2] + colD[x - 1] + colD[x] + colD[x + 1] + colD[x + 2]) / 5 > thrX) {
       if (tx0 < 0) tx0 = x;
       tx1 = x;
     }
   }
   const tw = tx1 - tx0;
-  if (tx0 < 0 || tw < 40 || tw / k / H < 0.055 || tw / k / H > 0.155) return false;
+  if (tx0 < 0 || tw < 40) return false;
 
-  const pad = tw * (k >= 5 ? 0.022 : 0.032), inW = tw - 2 * pad;
-  const iy0 = Math.floor(H * 0.870), iy1 = Math.floor(H * 0.941), ih = iy1 - iy0;
-  const cyOff = 0.5 * (iy0 + iy1) - y0;
-  const sz = Math.max(20, Math.round(Math.min(ih * 1.04, (inW / k) * 0.92)));
+  // 2. Svislé hrany podnosu [ty0..ty1] detekované odspodu nahoru (nezávisle na poměru stran okna)
+  const ix0 = tx0 + 6, ix1 = tx1 - 6;
+  if (ix1 - ix0 < 20) return false;
+  const thrY = Math.max(22, nMax + 10);
+  const rowP25 = new Float32Array(bh);
+  const sampleBuf = [];
+  for (let y = 0; y < bh; y++) {
+    sampleBuf.length = 0;
+    const br = bgR[y], bg = bgG[y], bb = bgB[y];
+    for (let x = ix0; x < ix1; x += 2) {
+      const o = (y * W + x) * 4;
+      sampleBuf.push(Math.hypot(d[o] - br, d[o + 1] - bg, d[o + 2] - bb));
+    }
+    sampleBuf.sort((a, b) => a - b);
+    rowP25[y] = sampleBuf[Math.floor(sampleBuf.length * 0.25)] || 0;
+  }
+
+  let ty1 = -1;
+  for (let y = bh - 1; y > Math.floor(bh * 0.40); y--) {
+    if (rowP25[y] > thrY) { ty1 = y; break; }
+  }
+  if (ty1 < 0) return false;
+  let ty0 = ty1;
+  for (let y = ty1; y > 0; y--) {
+    if (rowP25[y] > thrY) ty0 = y;
+    else break;
+  }
+
+  const th = ty1 - ty0, slotW = tw / k;
+  if (th < 24 || slotW / th < 0.62 || slotW / th > 1.50) return false;
+
+  // 3. Čtvercový 1:1 výřez celých ikon odvozený ze skutečné výšky podnosu (bez titulku i bez ceny)
+  const pad = tw * (k >= 5 ? 0.018 : 0.028), inW = tw - 2 * pad;
+  const sz = Math.max(20, Math.round(Math.min((inW / k) * 0.82, th * 0.70)));
+  const iy0 = Math.max(0, Math.min(bh - sz, Math.round(ty0 - 0.21 * th)));
 
   const ic = document.createElement('canvas');
   ic.width = 64; ic.height = 64;
@@ -140,18 +177,19 @@ HOH.tryCropIconsFromCanvas = function () {
   for (let i = 0; i < k; i++) {
     const cx = tx0 + pad + (i + 0.5) * (inW / k);
     const bx = Math.max(0, Math.min(W - sz, Math.round(cx - sz / 2)));
-    const by = Math.max(0, Math.min(bh - sz, Math.round(cyOff - sz / 2)));
     iCtx.clearRect(0, 0, 64, 64);
-    iCtx.drawImage(strip, bx, by, sz, sz, 0, 0, 64, 64);
+    iCtx.drawImage(strip, bx, iy0, sz, sz, 0, 0, 64, 64);
+
     const id = iCtx.getImageData(8, 8, 48, 48).data;
     let s1 = 0, s2 = 0, n = id.length / 4;
     for (let p = 0; p < id.length; p += 4) {
       const l = 0.299 * id[p] + 0.587 * id[p + 1] + 0.114 * id[p + 2];
       s1 += l; s2 += l * l;
     }
-    if (Math.sqrt(Math.max(0, s2 / n - (s1 / n) * (s1 / n))) < 18) return false;
+    if (Math.sqrt(Math.max(0, s2 / n - (s1 / n) * (s1 / n))) < 16) return false;
     out[i] = ic.toDataURL('image/png');
   }
+
   st.croppedIcons = out;
   HOH.renderPanel();
   return true;

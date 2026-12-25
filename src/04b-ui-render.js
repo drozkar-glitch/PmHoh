@@ -1,16 +1,18 @@
 // STAVITEL_JS_APP: PmHoh
 // STAVITEL_JS_OUT: pm-hoh.js
 
+function hohBtn(act, lbl, tip, extra) {
+  return `<button class="pmh-b" data-act="${act}"${tip ? ` title="${tip}"` : ''}${extra || ''}>${lbl}</button>`;
+}
+
 HOH.renderPanel = function () {
   const root = document.getElementById('pmhoh-root');
   if (!root) return;
-  const st = HOH.state;
-  if (st.gifts.length > 0 && !st.solution && typeof HOH.solveNegotiation === 'function') {
-    st.solution = HOH.solveNegotiation();
-  }
+  const st = HOH.state, pr = HOH.prefs;
+  if (st.gifts.length > 0 && !st.solution && HOH.solveNegotiation) st.solution = HOH.solveNegotiation();
   const sol = st.solution;
 
-  if (st.gifts.length === 0 || st.panelHidden) {
+  if (!st.gifts.length || st.panelHidden) {
     root.style.display = 'none';
     root.innerHTML = '';
     return;
@@ -18,77 +20,63 @@ HOH.renderPanel = function () {
 
   root.style.display = '';
   HOH.alignToCanvas(root);
-  const isCompact = Boolean(HOH.prefs.minimized);
-  root.className = HOH.resolveThemeClass() + (isCompact ? ' pmh-compact' : '');
+  root.className = HOH.resolveThemeClass() + (pr.minimized ? ' pmh-compact' : '');
   root.style.setProperty('--cols', String(st.pirateCount || 5));
 
-  const roundNow = Math.min(st.maxTurns, st.turns.length + 1);
-  const probStr = sol && sol.winProb !== null ? (Math.round(sol.winProb) + '%') : '—';
-  const hdrRight = (sol && sol.status === 'won') ? 'Vyřešeno 100%' : `Šance: ${probStr} - Kolo ${roundNow}/${st.maxTurns}`;
+  const rnd = Math.min(st.maxTurns, st.turns.length + 1);
+  const prob = sol && sol.winProb !== null ? Math.round(sol.winProb) + '%' : '—';
+  const hdrR = sol && sol.status === 'won' ? 'Vyřešeno 100%' : `Šance: ${prob} - Kolo ${rnd}/${st.maxTurns}`;
 
-  if (isCompact) {
-    root.innerHTML =
-      `<div class="pmh-hdr"><div style="display:flex;align-items:center;gap:7px">${HOH_ICON_3D_SVG}<b>Tabulka Vyjednávání • ${hdrRight}</b></div>` +
-      `<div style="display:flex;gap:4px"><button class="pmh-b" data-act="unhide" title="Rozbalit">▼</button>` +
-      `<button class="pmh-b" data-act="hide" title="Schovat (Alt+H)">✖</button></div></div>`;
+  if (pr.minimized) {
+    root.innerHTML = `<div class="pmh-hdr"><div style="display:flex;align-items:center;gap:7px">${HOH_ICON_3D_SVG}<b>Kladivo na piráty • ${hdrR}</b></div><div style="display:flex;gap:4px">${hohBtn('unhide', '▼', 'Rozbalit')}${hohBtn('hide', '✖', 'Schovat (Alt+H)')}</div></div>`;
     HOH.bindPanelEvents(root);
     return;
   }
 
-  const stockItems = HOH.getOrderedGiftIndices(st.gifts).map((gIdx) => {
-    const g = st.gifts[gIdx];
-    const sav = HOH.isGiftSaved(g) ? ' sav' : '';
-    const dead = (sol && sol.deadGifts && sol.deadGifts.has(gIdx)) ? ' dead' : '';
-    const stk = HOH.getKnownStock(g);
-    const cap = HOH.getManualCap(g);
-    return `<div class="pmh-gi${sav}${dead}" draggable="true" data-gidx="${gIdx}" title="${g.tooltip} • Cena za tah: ${g.unitCost.toLocaleString('cs-CZ')} (klik = šetřit, přetažení = pořadí)"><span class="pmh-gn">${gIdx + 1}.</span><span class="pmh-gc" data-cap="${gIdx}" title="Max kusů v 1 tahu">${cap === null ? '∞' : ('≤' + cap)}</span>${HOH.renderGiftVisual(g, 30)}<span class="pmh-gs">${HOH.formatStock(stk)}</span></div>`;
+  const stockHtml = HOH.getOrderedGiftIndices(st.gifts).map((i) => {
+    const g = st.gifts[i], cap = HOH.getManualCap(g);
+    const cls = (HOH.isGiftSaved(g) ? ' sav' : '') + (sol && sol.deadGifts && sol.deadGifts.has(i) ? ' dead' : '');
+    return `<div class="pmh-gi${cls}" draggable="true" data-gidx="${i}" title="${g.tooltip} • Tah: ${g.unitCost.toLocaleString('cs-CZ')}"><span class="pmh-gn">${i + 1}.</span><span class="pmh-gc" data-cap="${i}" title="Max v 1 tahu">${cap === null ? '∞' : '≤' + cap}</span>${HOH.renderGiftVisual(g, 30)}<span class="pmh-gs">${HOH.formatStock(HOH.getKnownStock(g))}</span></div>`;
   }).join('');
 
   const k = st.gifts.length;
   const hdrCols = Array.from({ length: st.pirateCount }, (_, i) => `<div>Osoba ${i + 1}</div>`).join('');
-  const moveCols = Array.from({ length: st.pirateCount }, (_, pIdx) => {
-    const gIdx = (sol && sol.move) ? sol.move[pIdx] : (pIdx % k);
-    const g = st.gifts[gIdx] || st.gifts[0];
-    const isOk = sol && sol.lockedGift[pIdx] >= 0;
-    const isSure = !isOk && sol && sol.certainAt[pIdx];
-    const pillCls = isOk ? 'pmh-pill ok' : (isSure ? 'pmh-pill sure' : 'pmh-pill');
-    const dots = Array.from({ length: k }, (__, d) => `<span class="pmh-dot${d === gIdx ? ' on' : ''}"></span>`).join('');
-    return `<div class="pmh-cell" title="${g.tooltip}"><div style="display:flex;align-items:center;gap:6px">${HOH.renderGiftVisual(g, 36)}<span class="${pillCls}">${isOk ? '✓' : (gIdx + 1) + '.'}</span></div><div>${dots}</div><div style="font-weight:700;font-size:10.5px">${isOk ? 'Hotovo' : g.unitCost.toLocaleString('cs-CZ')}</div></div>`;
+  const moveCols = Array.from({ length: st.pirateCount }, (_, p) => {
+    const i = sol && sol.move ? sol.move[p] : p % k, g = st.gifts[i] || st.gifts[0];
+    const ok = sol && sol.lockedGift[p] >= 0;
+    const cls = ok ? 'pmh-pill ok' : (sol && sol.certainAt[p] ? 'pmh-pill sure' : 'pmh-pill');
+    const dots = Array.from({ length: k }, (__, d) => `<span class="pmh-dot${d === i ? ' on' : ''}"></span>`).join('');
+    return `<div class="pmh-cell" title="${g.tooltip}"><div style="display:flex;align-items:center;gap:6px">${HOH.renderGiftVisual(g, 36)}<span class="${cls}">${ok ? '✓' : i + 1 + '.'}</span></div><div>${dots}</div><div style="font-weight:700;font-size:10.5px">${ok ? 'Hotovo' : g.unitCost.toLocaleString('cs-CZ')}</div></div>`;
   }).join('');
 
-  let pirateQuick = '';
-  if (!st.pirateCountLocked && st.turns.length === 0) {
-    const pb = [3, 4, 5, 6].map((c) => `<button class="pmh-b" data-act="set-p" data-val="${c}"${st.pirateCount === c ? ' style="background:#b45309;color:#fff"' : ''}>${c}</button>`).join(' ');
-    pirateQuick = `<span style="font-size:11px">Postav: ${pb}</span>`;
-  }
+  const pQuick = (!st.pirateCountLocked && !st.turns.length)
+    ? `<span style="font-size:11px">Postav: ${[3, 4, 5, 6].map((c) => hohBtn('set-p', c, '', ` data-val="${c}"${st.pirateCount === c ? ' style="background:#b45309;color:#fff"' : ''}`)).join(' ')}</span>`
+    : '';
 
-  let extra = '';
-  if (st.settingsOpen) {
-    extra += `<div class="pmh-set" style="font-size:11px"><span><button class="pmh-b" data-act="center">Vycentrovat nad postavy</button> <button class="pmh-b" data-act="recrop">📷 Načíst ikony z lišty</button></span><span><button class="pmh-b" data-act="rst">Výchozí pořadí</button> <button class="pmh-b" data-act="t-man">Ruční zadání</button></span></div>`;
-  }
+  let extra = st.settingsOpen
+    ? `<div class="pmh-set" style="font-size:11px"><span>${hohBtn('center', 'Vycentrovat nad postavy')} ${hohBtn('recrop', '📷 Načíst ikony')}</span><span>${hohBtn('rst', 'Výchozí pořadí')} ${hohBtn('t-man', 'Ruční zadání')}</span></div>`
+    : '';
 
   if (st.mode === 'manual' || st.manualOpen) {
     const ic = ['🟢', '🟡', '🔴'];
     const mCols = Array.from({ length: st.pirateCount }, (_, p) => {
       const lck = sol && sol.lockedGift[p] >= 0;
-      const gv = lck ? sol.lockedGift[p] : (st.manualDraft[p] || 0);
-      const rv = lck ? 0 : (st.manualResults[p] !== undefined ? st.manualResults[p] : 2);
-      const dis = lck ? ' disabled' : '';
-      return `<div class="pmh-cell"><div style="display:flex;gap:3px"><button class="pmh-b" data-act="m-g" data-p="${p}"${dis}>${gv + 1}.</button><button class="pmh-b" data-act="m-r" data-p="${p}"${dis}>${ic[rv]}</button></div></div>`;
+      const gv = lck ? sol.lockedGift[p] : (st.manualDraft[p] || 0), rv = lck ? 0 : (st.manualResults[p] ?? 2);
+      const at = ` data-p="${p}"${lck ? ' disabled' : ''}`;
+      return `<div class="pmh-cell"><div style="display:flex;gap:3px">${hohBtn('m-g', gv + 1 + '.', '', at)}${hohBtn('m-r', ic[rv], '', at)}</div></div>`;
     }).join('');
-    extra += `<div class="pmh-gr" style="background:rgba(0,0,0,.25);padding:5px 6px">${mCols}</div><div class="pmh-set" style="justify-content:center"><button class="pmh-b" data-act="m-sub">Zapsat odehraný tah</button><button class="pmh-b" data-act="m-plus">+Surovina</button><button class="pmh-b" data-act="m-min">-Surovina</button></div>`;
+    extra += `<div class="pmh-gr" style="background:rgba(0,0,0,.25);padding:5px 6px">${mCols}</div><div class="pmh-set" style="justify-content:center">${hohBtn('m-sub', 'Zapsat odehraný tah')}${hohBtn('m-plus', '+Surovina')}${hohBtn('m-min', '-Surovina')}</div>`;
   }
 
-  const thLbl = HOH.prefs.theme === 'auto' ? 'Auto' : (HOH.prefs.theme === 'light' ? 'Den' : 'Noc');
-  const warn = (sol && sol.stockWarning) ? '<div style="background:rgba(239,68,68,.22);text-align:center;padding:3px 8px;font-size:11px;color:#fca5a5">Pozor: pro zbývající kombinace chybí na skladě omezená surovina!</div>' : '';
+  const thLbl = { auto: 'Auto', light: 'Den', dark: 'Noc' }[pr.theme] || 'Auto';
+  const warn = sol && sol.stockWarning ? '<div style="background:rgba(239,68,68,.22);text-align:center;padding:3px 8px;font-size:11px;color:#fca5a5">Pozor: na skladě chybí omezená surovina!</div>' : '';
 
   root.innerHTML =
-    `<div class="pmh-hdr"><div style="display:flex;align-items:center;gap:8px">${HOH_ICON_3D_SVG}<b style="font-size:13px">Tabulka Vyjednávání</b><span style="font-size:11px;opacity:.85">${st.encounterInfo || ''}</span></div>` +
-    `<div style="display:flex;gap:4px"><button class="pmh-b" data-act="recrop" title="Znovu vyříznout ikony z dolní lišty">📷</button><button class="pmh-b" data-act="theme" title="Motiv Auto / Den / Noc">${thLbl}</button><button class="pmh-b" data-act="set" title="Nastavení">⚙</button><button class="pmh-b" data-act="min" title="Sbalit na lištu">▲</button><button class="pmh-b" data-act="hide" title="Schovat okno (Alt+H)">✖</button></div></div>` +
-    `<div class="pmh-opts"><label class="pmh-chk"><input type="checkbox" data-chk="curr"${HOH.prefs.saveCurrentGoods ? ' checked' : ''}/> Šetřit současné zboží?</label><label class="pmh-chk"><input type="checkbox" data-chk="rare"${HOH.prefs.saveRare ? ' checked' : ''}/> Šetřit vzácné?</label>${pirateQuick}<span style="color:#fbbf24">${hdrRight}</span></div>` +
+    `<div class="pmh-hdr"><div style="display:flex;align-items:center;gap:8px">${HOH_ICON_3D_SVG}<b style="font-size:13px">Kladivo na piráty</b><span style="font-size:11px;opacity:.85">${st.encounterInfo || ''}</span></div><div style="display:flex;gap:4px">${hohBtn('recrop', '📷', 'Znovu vyříznout ikony')}${hohBtn('theme', thLbl, 'Motiv')}${hohBtn('set', '⚙', 'Nastavení')}${hohBtn('min', '▲', 'Sbalit')}${hohBtn('hide', '✖', 'Schovat (Alt+H)')}</div></div>` +
+    `<div class="pmh-opts"><label class="pmh-chk"><input type="checkbox" data-chk="curr"${pr.saveCurrentGoods ? ' checked' : ''}/> Šetřit současné zboží?</label><label class="pmh-chk"><input type="checkbox" data-chk="rare"${pr.saveRare ? ' checked' : ''}/> Šetřit vzácné?</label>${pQuick}<span style="color:#fbbf24">${hdrR}</span></div>` +
     extra +
-    `<div class="pmh-sb"><span style="font-size:11px;color:var(--m);white-space:nowrap">Ø Množství</span>${stockItems}</div>` +
-    `<div class="pmh-hint">Číslo <b>1. až ${k}.</b> i žlutá tečka odpovídají pořadí v dolní liště hry zleva • Klik = šetřit • Přetažení = změna pořadí • <b>Alt+H</b> skryje</div>` +
+    `<div class="pmh-sb"><span style="font-size:11px;color:var(--m);white-space:nowrap">Ø Množství</span>${stockHtml}</div>` +
+    `<div class="pmh-hint">Číslo <b>1. až ${k}.</b> i žlutá tečka odpovídají pořadí v dolní liště zleva • Klik = šetřit • Přetažení = pořadí • <b>Alt+H</b> skryje</div>` +
     warn +
     `<div class="pmh-gh">${hdrCols}</div><div class="pmh-gr">${moveCols}</div>` +
     `<div class="pmh-ftr"><span>© 2026 Created by Pavel Mareš</span><span>Zbývá kombinací: ${sol ? sol.remainingCount.toLocaleString('cs-CZ') : '—'}</span></div>`;
@@ -97,83 +85,67 @@ HOH.renderPanel = function () {
 };
 
 HOH.bindPanelEvents = function (root) {
-  const st = HOH.state;
+  const st = HOH.state, pr = HOH.prefs;
+  const sr = () => { HOH.savePrefs(); HOH.renderPanel(); };
+  const sn = () => { HOH.savePrefs(); HOH.notify(); };
+
   root.querySelectorAll('button[data-act]').forEach((b) => {
     b.onclick = (e) => {
       e.stopPropagation();
-      const a = b.getAttribute('data-act');
-      if (a === 'min') { HOH.prefs.minimized = true; HOH.savePrefs(); HOH.renderPanel(); }
-      else if (a === 'unhide') { HOH.prefs.minimized = false; st.panelHidden = false; HOH.savePrefs(); HOH.renderPanel(); }
-      else if (a === 'hide') {
-        if (st.mode === 'manual' && typeof HOH.clearActiveNegotiation === 'function') HOH.clearActiveNegotiation();
-        else { st.panelHidden = true; HOH.renderPanel(); }
-      } else if (a === 'set') { st.settingsOpen = !st.settingsOpen; HOH.renderPanel(); }
-      else if (a === 'center') { HOH.prefs.pos = { top: null, left: null }; HOH.savePrefs(); HOH.renderPanel(); }
-      else if (a === 'recrop') { st.croppedIcons = {}; if (!HOH.tryCropIconsFromCanvas()) HOH.renderPanel(); }
-      else if (a === 'theme') {
-        const o = ['auto', 'light', 'dark'];
-        HOH.prefs.theme = o[(o.indexOf(HOH.prefs.theme) + 1) % 3];
-        HOH.savePrefs(); HOH.renderPanel();
-      } else if (a === 'rst') {
-        HOH.prefs.customOrder = []; HOH.prefs.savedKeys = {}; HOH.savePrefs(); HOH.notify();
-      } else if (a === 'set-p') {
-        const c = Number(b.getAttribute('data-val')) || 5;
-        HOH.prefs.defaultPirates = c; st.pirateCount = c; HOH.savePrefs(); HOH.notify();
-      } else if (a === 't-man') {
-        st.manualOpen = !st.manualOpen;
-        if (st.manualOpen && st.solution && st.solution.move) st.manualDraft = st.solution.move.slice();
-        HOH.renderPanel();
-      } else if (a === 'm-g') {
-        const p = Number(b.getAttribute('data-p'));
-        st.manualDraft[p] = ((st.manualDraft[p] || 0) + 1) % st.gifts.length;
-        HOH.renderPanel();
-      } else if (a === 'm-r') {
-        const p = Number(b.getAttribute('data-p'));
-        st.manualResults[p] = ((st.manualResults[p] !== undefined ? st.manualResults[p] : 2) + 1) % 3;
-        HOH.renderPanel();
-      } else if (a === 'm-plus' || a === 'm-min') {
-        HOH.initManualGame(st.pirateCount, st.gifts.length + (a === 'm-plus' ? 1 : -1));
-      } else if (a === 'm-sub') {
-        const slots = Array.from({ length: st.pirateCount }, (_, p) => {
-          const lck = st.solution && st.solution.lockedGift[p] >= 0;
-          const gIdx = lck ? st.solution.lockedGift[p] : (st.manualDraft[p] || 0);
-          const rv = st.manualResults[p] !== undefined ? st.manualResults[p] : 2;
-          return { giftIdx: gIdx, giftId: st.gifts[gIdx].giftId, result: lck ? 0 : rv };
-        });
-        st.turns.push({ turnIndex: st.turns.length, slots });
-        st.pirateCountLocked = true;
-        st.remainingTurns = Math.max(0, st.remainingTurns - 1);
-        HOH.notify();
-        if (typeof HOH.scheduleAutoHideIfWon === 'function') HOH.scheduleAutoHideIfWon();
-        if (st.solution && st.solution.move) st.manualDraft = st.solution.move.slice();
-        HOH.renderPanel();
-      }
+      const a = b.getAttribute('data-act'), p = Number(b.getAttribute('data-p') || 0);
+      const acts = {
+        min: () => { pr.minimized = true; sr(); },
+        unhide: () => { pr.minimized = false; st.panelHidden = false; sr(); },
+        hide: () => (st.mode === 'manual' && HOH.clearActiveNegotiation ? HOH.clearActiveNegotiation() : ((st.panelHidden = true), HOH.renderPanel())),
+        set: () => { st.settingsOpen = !st.settingsOpen; HOH.renderPanel(); },
+        center: () => { pr.pos = { top: null, left: null }; sr(); },
+        recrop: () => { st.croppedIcons = {}; if (!HOH.tryCropIconsFromCanvas()) HOH.renderPanel(); },
+        theme: () => { pr.theme = { auto: 'light', light: 'dark', dark: 'auto' }[pr.theme] || 'auto'; sr(); },
+        rst: () => { pr.customOrder = []; pr.savedKeys = {}; sn(); },
+        'set-p': () => { pr.defaultPirates = st.pirateCount = Number(b.getAttribute('data-val')) || 5; sn(); },
+        't-man': () => {
+          st.manualOpen = !st.manualOpen;
+          if (st.manualOpen && st.solution && st.solution.move) st.manualDraft = st.solution.move.slice();
+          HOH.renderPanel();
+        },
+        'm-g': () => { st.manualDraft[p] = ((st.manualDraft[p] || 0) + 1) % st.gifts.length; HOH.renderPanel(); },
+        'm-r': () => { st.manualResults[p] = ((st.manualResults[p] ?? 2) + 1) % 3; HOH.renderPanel(); },
+        'm-plus': () => HOH.initManualGame(st.pirateCount, st.gifts.length + 1),
+        'm-min': () => HOH.initManualGame(st.pirateCount, st.gifts.length - 1),
+        'm-sub': () => {
+          const slots = Array.from({ length: st.pirateCount }, (_, i) => {
+            const lck = st.solution && st.solution.lockedGift[i] >= 0;
+            const gIdx = lck ? st.solution.lockedGift[i] : (st.manualDraft[i] || 0);
+            return { giftIdx: gIdx, giftId: st.gifts[gIdx].giftId, result: lck ? 0 : (st.manualResults[i] ?? 2) };
+          });
+          st.turns.push({ turnIndex: st.turns.length, slots });
+          st.pirateCountLocked = true;
+          st.remainingTurns = Math.max(0, st.remainingTurns - 1);
+          HOH.notify();
+          if (HOH.scheduleAutoHideIfWon) HOH.scheduleAutoHideIfWon();
+          if (st.solution && st.solution.move) st.manualDraft = st.solution.move.slice();
+          HOH.renderPanel();
+        }
+      };
+      if (acts[a]) acts[a]();
     };
   });
 
   root.querySelectorAll('input[data-chk]').forEach((inp) => {
     inp.onchange = () => {
-      const k = inp.getAttribute('data-chk');
-      if (k === 'curr') HOH.prefs.saveCurrentGoods = inp.checked;
-      if (k === 'rare') HOH.prefs.saveRare = inp.checked;
-      HOH.prefs.savedKeys = {};
-      HOH.savePrefs(); HOH.notify();
+      if (inp.getAttribute('data-chk') === 'curr') pr.saveCurrentGoods = inp.checked;
+      else pr.saveRare = inp.checked;
+      pr.savedKeys = {}; sn();
     };
   });
 
   let dragIdx = -1;
   root.querySelectorAll('.pmh-gi').forEach((el) => {
     const gIdx = Number(el.getAttribute('data-gidx'));
-    el.onclick = (e) => {
-      if (e.target.hasAttribute('data-cap')) { e.stopPropagation(); HOH.cycleGiftCap(st.gifts[gIdx]); return; }
-      HOH.toggleGiftSaved(st.gifts[gIdx]);
-    };
+    el.onclick = (e) => (e.target.hasAttribute('data-cap') ? (e.stopPropagation(), HOH.cycleGiftCap(st.gifts[gIdx])) : HOH.toggleGiftSaved(st.gifts[gIdx]));
     el.ondragstart = (e) => {
       dragIdx = gIdx;
-      if (e.dataTransfer) {
-        e.dataTransfer.effectAllowed = 'move';
-        try { e.dataTransfer.setData('text/plain', String(gIdx)); } catch (_) {}
-      }
+      if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', String(gIdx)); } catch (_) {} }
     };
     el.ondragover = (e) => e.preventDefault();
     el.ondrop = (e) => {

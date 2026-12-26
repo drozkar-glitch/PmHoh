@@ -20,7 +20,8 @@ HOH.renderPanel = function () {
 
   root.style.display = '';
   HOH.alignToCanvas(root);
-  root.className = HOH.resolveThemeClass() + (pr.minimized ? ' pmh-compact' : '');
+  const shortCls = (!pr.minimized && HOH.isShortCanvas && HOH.isShortCanvas()) ? ' pmh-short' : '';
+  root.className = HOH.resolveThemeClass() + (pr.minimized ? ' pmh-compact' : '') + shortCls;
   root.style.setProperty('--cols', String(st.pirateCount || 5));
 
   const rnd = Math.min(st.maxTurns, st.turns.length + 1);
@@ -33,28 +34,31 @@ HOH.renderPanel = function () {
     return;
   }
 
+  const icoTop = shortCls ? 26 : 30;
+  const icoRow = shortCls ? 32 : 36;
+
   const stockHtml = HOH.getOrderedGiftIndices(st.gifts).map((i) => {
     const g = st.gifts[i], cap = HOH.getManualCap(g);
     const cls = (HOH.isGiftSaved(g) ? ' sav' : '') + (sol && sol.deadGifts && sol.deadGifts.has(i) ? ' dead' : '');
-    return `<div class="pmh-gi${cls}" draggable="true" data-gidx="${i}" title="${g.tooltip} • Tah: ${g.unitCost.toLocaleString('cs-CZ')}"><span class="pmh-gn">${i + 1}.</span><span class="pmh-gc" data-cap="${i}" title="Max v 1 tahu">${cap === null ? '∞' : '≤' + cap}</span>${HOH.renderGiftVisual(g, 30)}<span class="pmh-gs">${HOH.formatStock(HOH.getKnownStock(g))}</span></div>`;
+    return `<div class="pmh-gi${cls}" draggable="true" data-gidx="${i}" title="${g.tooltip} • Tah: ${g.unitCost.toLocaleString('cs-CZ')}"><span class="pmh-gn">${i + 1}.</span><span class="pmh-gc" data-cap="${i}" title="Max v 1 tahu">${cap === null ? '∞' : '≤' + cap}</span>${HOH.renderGiftVisual(g, icoTop)}<span class="pmh-gs">${HOH.formatStock(HOH.getKnownStock(g))}</span></div>`;
   }).join('');
 
   const k = st.gifts.length;
-  const hdrCols = Array.from({ length: st.pirateCount }, (_, i) => `<div>Osoba ${i + 1}</div>`).join('');
+  const hdrCols = Array.from({ length: st.pirateCount }, (_, i) => `<div>Pirát ${i + 1}</div>`).join('');
   const moveCols = Array.from({ length: st.pirateCount }, (_, p) => {
     const i = sol && sol.move ? sol.move[p] : p % k, g = st.gifts[i] || st.gifts[0];
     const ok = sol && sol.lockedGift[p] >= 0;
     const cls = ok ? 'pmh-pill ok' : (sol && sol.certainAt[p] ? 'pmh-pill sure' : 'pmh-pill');
     const dots = Array.from({ length: k }, (__, d) => `<span class="pmh-dot${d === i ? ' on' : ''}"></span>`).join('');
-    return `<div class="pmh-cell" title="${g.tooltip}"><div style="display:flex;align-items:center;gap:6px">${HOH.renderGiftVisual(g, 36)}<span class="${cls}">${ok ? '✓' : i + 1 + '.'}</span></div><div>${dots}</div><div style="font-weight:700;font-size:10.5px">${ok ? 'Hotovo' : g.unitCost.toLocaleString('cs-CZ')}</div></div>`;
+    return `<div class="pmh-cell" title="${g.tooltip}"><div style="display:flex;align-items:center;gap:6px">${HOH.renderGiftVisual(g, icoRow)}<span class="${cls}">${ok ? '✓' : i + 1 + '.'}</span></div><div>${dots}</div><div style="font-weight:700;font-size:10.5px">${ok ? 'Hotovo' : g.unitCost.toLocaleString('cs-CZ')}</div></div>`;
   }).join('');
 
   const pQuick = (!st.pirateCountLocked && !st.turns.length)
-    ? `<span style="font-size:11px">Postav: ${[3, 4, 5, 6].map((c) => hohBtn('set-p', c, '', ` data-val="${c}"${st.pirateCount === c ? ' style="background:#b45309;color:#fff"' : ''}`)).join(' ')}</span>`
+    ? `<span style="font-size:11px">Pirátů: ${[3, 4, 5, 6].map((c) => hohBtn('set-p', c, '', ` data-val="${c}"${st.pirateCount === c ? ' style="background:#b45309;color:#fff"' : ''}`)).join(' ')}</span>`
     : '';
 
   let extra = st.settingsOpen
-    ? `<div class="pmh-set" style="font-size:11px"><span>${hohBtn('center', 'Vycentrovat nad postavy')} ${hohBtn('recrop', '📷 Načíst ikony')}</span><span>${hohBtn('rst', 'Výchozí pořadí')} ${hohBtn('t-man', 'Ruční zadání')}</span></div>`
+    ? `<div class="pmh-set" style="font-size:11px"><span>${hohBtn('center', 'Vycentrovat nad piráty')} ${hohBtn('recrop', '📷 Načíst ikony')}</span><span>${hohBtn('rst', 'Výchozí pořadí')} ${hohBtn('t-man', 'Ruční zadání')}</span></div>`
     : '';
 
   if (st.mode === 'manual' || st.manualOpen) {
@@ -79,7 +83,7 @@ HOH.renderPanel = function () {
     `<div class="pmh-hint">Číslo <b>1. až ${k}.</b> i žlutá tečka odpovídají pořadí v dolní liště zleva • Klik = šetřit • Přetažení = pořadí • <b>Alt+H</b> skryje</div>` +
     warn +
     `<div class="pmh-gh">${hdrCols}</div><div class="pmh-gr">${moveCols}</div>` +
-    `<div class="pmh-ftr"><span>© 2026 Created by Pavel Mareš</span><span>Zbývá kombinací: ${sol ? sol.remainingCount.toLocaleString('cs-CZ') : '—'}</span></div>`;
+    `<div class="pmh-ftr"><span>© 2026 Created by Pavel Mareš</span><span>Zbývá kombinací: ${sol ? sol.remainingCount.toLocaleString('cs-CZ') : '—'}</span><span class="pmh-rsz" title="Tažením upravíš šířku tabulky"></span></div>`;
 
   HOH.bindPanelEvents(root);
 };

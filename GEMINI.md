@@ -9,9 +9,9 @@ Modulární prohlížečový doplněk **Kladivo na piráty** (Manifest V3, `MAIN
 - `src/02-protobuf-net.js`: 64bitový (`BigInt`) Protobuf čteč, přímé vyhledávání `Any` bloků (`InventoryDTO`, `InventoryUpdateDTO`, `PlayerDTO`, `HeroTreasureHuntEventStateDTO`).
 - `src/02b-negotiation-hook.js`: Parsování `NegotiationGameDTO`, automatické učení `giftId -> resourceKey` podle úbytku skladu v `InventoryUpdateDTO`, spouštění výřezu ikon z plátna a síťový hook.
 - `src/03-solver.js`: Minimax / Max-Win řešitel s limity skladu a výpočtem % šance už od `Kola 1/3`.
-- `src/04-ui-panel.js`: 3D ikona **Kladivo na piráty**, styly vodorovné tabulky (Auto / Den / Noc) a dynamické zarovnání šířky přímo nad postavy.
+- `src/04-ui-panel.js`: 3D ikona **Kladivo na piráty**, styly vodorovné tabulky (Auto / Den / Noc), vycentrovaný řádek `Ø Množství`, dynamická šířka podle geometrického průměru plátna (`sqrt(W * H)`), kompaktní výška na širokoúhlých monitorech a úchyt v pravém dolním rohu pro ruční úpravu šířky.
 - `src/04a-icon-cropper.js`: Automatická 2D detekce vodorovných i svislých hran dolního podnosu v `#unity-canvas` a neosekaný 1:1 výřez reálných ikon surovin.
-- `src/04b-ui-render.js`: Vykreslení tabulky **Kladivo na piráty**, Drag & Drop pořadí surovin, rychlá volba postav `3..6`, ruční režim a přepínač `Alt + H`.
+- `src/04b-ui-render.js`: Vykreslení tabulky **Kladivo na piráty** se sloupci `Pirát 1..N`, Drag & Drop pořadí surovin, rychlá volba `Pirátů: 3..6`, ruční režim a přepínač `Alt + H`.
 
 ## Poslední hotové změny
-- 2026-12-25: Verze 1.3.0: Přejmenování pluginu na **Kladivo na piráty**, nová 3D pirátská ikona s válečným kladivem a přesná 2D detekce výšky dolního podnosu pro neosekaný výřez ikon surovin na všech poměrech stran monitoru.
+- 2026-12-26: Dynamický výpočet šířky tabulky podle `sqrt(W * H)` pro přesné zarovnání nad piráty na `1280x1024` i širokoúhlých monitorech, kompaktní režim výšky, ruční změna šířky rohem, vycentrování řádku `Ø Množství` a přejmenování sloupců na `Pirát 1..N`.

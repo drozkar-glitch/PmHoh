@@ -13,13 +13,9 @@
  * © 2026 Created by Pavel Mareš
  */
 (function () {
-  "use strict";
-  if (window.__PM_HOH_LOADED__) return;
-  window.__PM_HOH_LOADED__ = true;
+	if (globalThis.__PM_HOH_LOADED__) return;
+	globalThis.__PM_HOH_LOADED__ = true;
 
-// --- src/01-config-state.js ---
-// STAVITEL_JS_APP: PmHoh
-// STAVITEL_JS_OUT: pm-hoh.js
 
 // Zapnutí preserveDrawingBuffer na WebGL plátně Unity hned při document_start,
 // abychom mohli vyřezávat skutečné ikony surovin přímo z dolní lišty hry.
@@ -349,9 +345,6 @@ HOH.initManualGame = function (pirateCount, giftCount) {
 
 globalThis.__PM_HOH__ = HOH;
 
-// --- src/02-protobuf-net.js ---
-// STAVITEL_JS_APP: PmHoh
-// STAVITEL_JS_OUT: pm-hoh.js
 
 const hohTd = new TextDecoder('utf-8', { fatal: true });
 
@@ -511,9 +504,6 @@ HOH.parseAthStateDto = function (bytes) {
   return false;
 };
 
-// --- src/02b-negotiation-hook.js ---
-// STAVITEL_JS_APP: PmHoh
-// STAVITEL_JS_OUT: pm-hoh.js
 
 const HOH_CACHE_KEY = 'pm_hoh_player_cache_v2';
 
@@ -865,9 +855,6 @@ HOH.hookAllFrames = function () {
 
 HOH.hookAllFrames();
 
-// --- src/03-solver.js ---
-// STAVITEL_JS_APP: PmHoh
-// STAVITEL_JS_OUT: pm-hoh.js
 
 const HOH_FIRST_TURN_WIN_TABLE = {
   '3_3': 100.0, '3_4': 95.3, '3_5': 85.6, '3_6': 63.4, '3_7': 42.9, '3_8': 28.7,
@@ -1239,9 +1226,6 @@ function hohCompareTuple(a, b) {
   return 0;
 }
 
-// --- src/04-ui-panel.js ---
-// STAVITEL_JS_APP: PmHoh
-// STAVITEL_JS_OUT: pm-hoh.js
 
 const HOH_ICON_3D_SVG = '<img src="data:image/webp;base64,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" width="24" height="24" alt="" draggable="false" style="display:block;flex-shrink:0;filter:drop-shadow(0 1px 2px rgba(0,0,0,.65))"/>';
 
@@ -1407,9 +1391,6 @@ HOH.mountPanel = function () {
   HOH.renderPanel();
 };
 
-// --- src/04a-icon-cropper.js ---
-// STAVITEL_JS_APP: PmHoh
-// STAVITEL_JS_OUT: pm-hoh.js
 
 HOH.cancelCanvasIconCrop = function () {
   if (HOH._cropTimers) { HOH._cropTimers.forEach(clearTimeout); HOH._cropTimers = null; }
@@ -1544,9 +1525,6 @@ HOH.scheduleCanvasIconCrop = function (gameId) {
   }, ms));
 };
 
-// --- src/04b-ui-render.js ---
-// STAVITEL_JS_APP: PmHoh
-// STAVITEL_JS_OUT: pm-hoh.js
 
 function hohBtn(act, lbl, tip, extra) {
   return `<button class="pmh-b" data-act="${act}"${tip ? ` title="${tip}"` : ''}${extra || ''}>${lbl}</button>`;

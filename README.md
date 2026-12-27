@@ -1,5 +1,5 @@
 <p align="center"><img src="icons/icon128.png" width="112" height="112" alt="Kladivo na piráty"/></p>
-<h1 align="center">Kladivo na piráty (v1.3.0)</h1>
+<h1 align="center">Kladivo na piráty (v1.3.1)</h1>
 <p align="center">Automatický pomocník pro vyjednávání s piráty v <b>Heroes of History</b> (Honba za pokladem).<br/>Pro prohlížeče <b>Google Chrome, Microsoft Edge, Brave a Opera</b> na PC.</p>
 <p align="center"><a href="https://github.com/drozkar-glitch/PmHoh/raw/main/dist/Kladivo-na-piraty.zip"><b>⬇️ STÁHNOUT KLADIVO NA PIRÁTY (.ZIP)</b></a></p>
 
@@ -17,7 +17,7 @@
 
 ## Co doplněk umí
 * **Nepřekáží mimo boj:** Ve městě i na mapě je 100% skrytý a ukáže se až při otevření vyjednávání s piráty.
-* **Živé ikony i sklad:** Automaticky čte sklad, vyřezává reálné ikony surovin ze spodní lišty hry a zarovnává sloupce `Pirát 1..N` přímo nad postavy.
+* **Živé ikony ve dne i v noci + sklad:** Automaticky čte sklad, vyřezává reálné ikony surovin ze spodní lišty hry (v denních i nočních etapách ostrova) a zarovnává sloupce `Pirát 1..N` přímo nad postavy.
 * **Ovládání v tabulce:** Kliknutím na surovinu zapneš její šetření, přetažením myší změníš pořadí, tažením za pravý dolní roh upravíš šířku a **`Alt + H`** okno skryje.
 
 ## Aktualizace na novou verzi

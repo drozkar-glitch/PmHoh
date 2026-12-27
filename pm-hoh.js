@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kladivo na piraty
 // @namespace    https://xn--mare-j6a.eu/
-// @version      1.3.0
+// @version      1.3.1
 // @description  Automaticky pomocnik pro vyjednavani v Heroes of History
 // @author       Pavel Mares
 // @match        https://*.heroesgame.com/*
@@ -1430,7 +1430,10 @@ HOH.tryCropIconsFromCanvas = function () {
     return c ? [r / c, g / c, b / c] : [0, 0, 0];
   };
   const lm = avgM(lx0, lx1), rm = avgM(rx0, rx1);
-  if (!(lm[0] >= lm[1] - 8 && lm[0] > 95 && rm[0] >= rm[1] - 8 && rm[0] > 95)) return false;
+  const lmLum = 0.299 * lm[0] + 0.587 * lm[1] + 0.114 * lm[2];
+  const rmLum = 0.299 * rm[0] + 0.587 * rm[1] + 0.114 * rm[2];
+  const mDiff = Math.hypot(lm[0] - rm[0], lm[1] - rm[1], lm[2] - rm[2]);
+  if (lmLum < 18 || rmLum < 18 || mDiff > 48) return false;
 
   const bgR = new Float32Array(bh), bgG = new Float32Array(bh), bgB = new Float32Array(bh);
   for (let y = 0; y < bh; y++) {
@@ -1453,7 +1456,7 @@ HOH.tryCropIconsFromCanvas = function () {
     colD[x] /= rCnt;
     if (((x >= lx0 && x < lx1) || (x >= rx0 && x < rx1)) && colD[x] > nMax) nMax = colD[x];
   }
-  const thrX = Math.max(14, nMax + 7);
+  const thrX = Math.max(11, nMax + 5.5);
   let tx0 = -1, tx1 = -1;
   for (let x = Math.floor(W * 0.11); x < Math.floor(W * 0.89); x++) {
     if ((colD[x - 2] + colD[x - 1] + colD[x] + colD[x + 1] + colD[x + 2]) / 5 > thrX) {
@@ -1463,8 +1466,9 @@ HOH.tryCropIconsFromCanvas = function () {
   }
   const tw = tx1 - tx0, ix0 = tx0 + 6, ix1 = tx1 - 6;
   if (tx0 < 0 || tw < 40 || ix1 - ix0 < 20) return false;
+  if (Math.abs(0.5 * (tx0 + tx1) - 0.5 * W) > W * 0.055) return false;
 
-  const thrY = Math.max(22, nMax + 10), rowP25 = new Float32Array(bh), sBuf = [];
+  const thrY = Math.max(14, nMax + 6.5), rowP25 = new Float32Array(bh), sBuf = [];
   for (let y = 0; y < bh; y++) {
     sBuf.length = 0;
     for (let x = ix0; x < ix1; x += 2) {
@@ -1503,7 +1507,7 @@ HOH.tryCropIconsFromCanvas = function () {
       const l = 0.299 * id[p] + 0.587 * id[p + 1] + 0.114 * id[p + 2];
       s1 += l; s2 += l * l;
     }
-    if (Math.sqrt(Math.max(0, s2 / n - (s1 / n) * (s1 / n))) < 16) return false;
+    if (Math.sqrt(Math.max(0, s2 / n - (s1 / n) * (s1 / n))) < 14) return false;
     out[i] = ic.toDataURL('image/png');
   }
 

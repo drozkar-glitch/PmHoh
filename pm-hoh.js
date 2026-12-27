@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kladivo na piraty
 // @namespace    https://xn--mare-j6a.eu/
-// @version      1.3.1
+// @version      1.3.2
 // @description  Automaticky pomocnik pro vyjednavani v Heroes of History
 // @author       Pavel Mares
 // @match        https://*.heroesgame.com/*
@@ -1526,6 +1526,8 @@ HOH.scheduleCanvasIconCrop = function (gameId) {
 };
 
 
+const HOH_UI_VER = '1.3.2';
+
 function hohBtn(act, lbl, tip, extra) {
   return `<button class="pmh-b" data-act="${act}"${tip ? ` title="${tip}"` : ''}${extra || ''}>${lbl}</button>`;
 }
@@ -1554,7 +1556,7 @@ HOH.renderPanel = function () {
   const hdrR = sol && sol.status === 'won' ? 'Vyřešeno 100%' : `Šance: ${prob} - Kolo ${rnd}/${st.maxTurns}`;
 
   if (pr.minimized) {
-    root.innerHTML = `<div class="pmh-hdr"><div style="display:flex;align-items:center;gap:7px">${HOH_ICON_3D_SVG}<b>Kladivo na piráty • ${hdrR}</b></div><div style="display:flex;gap:4px">${hohBtn('unhide', '▼', 'Rozbalit')}${hohBtn('hide', '✖', 'Schovat (Alt+H)')}</div></div>`;
+    root.innerHTML = `<div class="pmh-hdr" title="Kladivo na piráty v${HOH_UI_VER}"><div style="display:flex;align-items:center;gap:7px">${HOH_ICON_3D_SVG}<b>Kladivo na piráty • ${hdrR}</b></div><div style="display:flex;gap:4px">${hohBtn('unhide', '▼', 'Rozbalit')}${hohBtn('hide', '✖', 'Schovat (Alt+H)')}</div></div>`;
     HOH.bindPanelEvents(root);
     return;
   }
@@ -1608,7 +1610,7 @@ HOH.renderPanel = function () {
     `<div class="pmh-hint">Číslo <b>1. až ${k}.</b> i žlutá tečka odpovídají pořadí v dolní liště zleva • Klik = šetřit • Přetažení = pořadí • <b>Alt+H</b> skryje</div>` +
     warn +
     `<div class="pmh-gh">${hdrCols}</div><div class="pmh-gr">${moveCols}</div>` +
-    `<div class="pmh-ftr"><span>© 2026 Created by Pavel Mareš</span><span>Zbývá kombinací: ${sol ? sol.remainingCount.toLocaleString('cs-CZ') : '—'}</span><span class="pmh-rsz" title="Tažením upravíš šířku tabulky"></span></div>`;
+    `<div class="pmh-ftr"><span>© 2026 Created by Pavel Mareš • v${HOH_UI_VER}</span><span>Zbývá kombinací: ${sol ? sol.remainingCount.toLocaleString('cs-CZ') : '—'}</span><span class="pmh-rsz" title="Tažením upravíš šířku tabulky"></span></div>`;
 
   HOH.bindPanelEvents(root);
 };
